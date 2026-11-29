@@ -19,11 +19,13 @@ public sealed class Sandbox : IDisposable
     private static readonly TimeSpan s_testTimeout = TimeSpan.FromMinutes(3);
 
     private readonly bool _keep;
+    private readonly string _targetProjectPath;
     private bool _restored;
 
-    private Sandbox(string directory, bool keep)
+    private Sandbox(string directory, string targetProjectPath, bool keep)
     {
         Directory = directory;
+        _targetProjectPath = targetProjectPath;
         _keep = keep;
     }
 
@@ -42,7 +44,7 @@ public sealed class Sandbox : IDisposable
         var directory = Path.Combine(Path.GetTempPath(), "amber", id);
         System.IO.Directory.CreateDirectory(Path.Combine(directory, "Tests"));
 
-        var sandbox = new Sandbox(directory, keep);
+        var sandbox = new Sandbox(directory, targetProjectPath, keep);
         File.WriteAllText(sandbox.ProjectPath, ProjectFile(targetProjectPath, targetFramework));
 
         // Stop MSBuild from walking up into whatever directory the temp folder lives in.
@@ -69,7 +71,14 @@ public sealed class Sandbox : IDisposable
             arguments.Add("--no-restore");
         }
 
-        var result = await ProcessRunner.RunAsync("dotnet", arguments, Directory, cancellationToken).ConfigureAwait(false);
+        // The build also restores and compiles the target project into its own obj/ and bin/,
+        // which another sandbox (another test, another amber run) may be doing at the same time.
+        ProcessResult result;
+        using (await TargetBuildLock.AcquireAsync(_targetProjectPath, cancellationToken).ConfigureAwait(false))
+        {
+            result = await ProcessRunner.RunAsync("dotnet", arguments, Directory, cancellationToken).ConfigureAwait(false);
+        }
+
         var output = result.StandardOutput + "\n" + result.StandardError;
         var errors = BuildOutput.ParseErrors(output);
         var succeeded = result.ExitCode == 0;
