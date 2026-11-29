@@ -24,13 +24,20 @@ internal static class Repository
     }
 }
 
-/// <summary>A fake model that always answers with the same hand-written reply. Used to test the pipeline itself.</summary>
-internal sealed class ScriptedChatClient(string reply) : IChatClient
+/// <summary>
+/// A fake model that answers with hand-written replies, in order (the last one repeats). Used to drive each
+/// branch of the pipeline on purpose. It records what it was sent.
+/// </summary>
+internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
 {
     public int Calls { get; private set; }
 
+    public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
+
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
+        Requests.Add(messages.ToList());
+        var reply = replies[Math.Min(Calls, replies.Length - 1)];
         Calls++;
         return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply))
         {

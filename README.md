@@ -4,7 +4,7 @@
 
 Amber is a .NET CLI that generates **characterization tests** (xUnit) for legacy C# code with an LLM. It never modifies the code it analyzes. When a generated test fails, Amber adjusts the assertion to the observed behavior, never the production code. It only delivers tests that compile, pass deterministically and assert something real.
 
-> **Status: early development (milestone M1).** `amber analyze` classifies a class's methods without calling an LLM. `amber generate` asks the LLM for tests, compiles and runs them in an isolated sandbox, and keeps only the tests that pass. There is no fix loop yet: a failing test is dropped, not corrected (that is M2). See the [product requirements](docs/PRD.md) for the full plan.
+> **Status: early development (milestone M2).** `amber analyze` classifies a class's methods without calling an LLM. `amber generate` asks the LLM for tests, then compiles, runs and fixes them in an isolated sandbox until they pass. The fix always goes to the assertion, never to the code. The Markdown/JSON report and the triviality gate come in M3. See the [product requirements](docs/PRD.md) for the full plan.
 
 Requires the .NET 10 SDK.
 
@@ -49,6 +49,20 @@ The test file is written to `amber-output/<Class>Tests.cs`. Options: `--method`,
 | `anthropic` | `ANTHROPIC_API_KEY`; `--model` defaults to `claude-opus-5-5` | Paid API. |
 
 `--effort Low|Medium|High|ExtraHigh` sets the reasoning effort for models that support it.
+
+### How a failing test gets fixed
+
+A characterization test records what the code does *today*, so when a test disagrees with the code, the test is what changes:
+
+| What went wrong | What Amber does |
+|---|---|
+| `Assert.Equal(80m, result)` but the code returned `75.00` | Replaces the literal with the observed value. **No LLM call.** |
+| `Assert.True` failed, or `Assert.IsType<A>` saw a `B` | Flips the assertion, or expects `B`. **No LLM call.** |
+| The test does not compile, the code threw, or the value isn't a simple literal | Asks the LLM to fix it, continuing the same conversation. |
+| The LLM's fix changes the test's inputs (Arrange) or the call (Act) | **Refused** by the Arrange/Act guard: only the Assert may change, or the call may be wrapped in `Record.Exception` when it throws. |
+| A corrected value changes on the next run, or a test fails under another culture | **Quarantined** as non-deterministic or culture-dependent, and never delivered. |
+
+Limits: `--max-fix-rounds` (LLM fix requests per batch, default 3), `--max-tokens` (budget for the run, default 200,000; when it runs out, no new batch or fix starts, and what already passed is still delivered), `--runs` (how many times a test must pass, in separate processes, default 3).
 
 ### Recording and replaying LLM calls
 

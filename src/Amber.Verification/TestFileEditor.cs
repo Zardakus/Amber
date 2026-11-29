@@ -77,6 +77,18 @@ public static class TestFileEditor
         return root.RemoveNodes(doomed, SyntaxRemoveOptions.KeepNoTrivia)!.ToFullString();
     }
 
+    /// <summary>Adds methods (given as source text) at the end of the test class.</summary>
+    public static string AddMethods(string source, IEnumerable<string> methodSources)
+    {
+        var root = Parse(source);
+        var testClass = root.DescendantNodes().OfType<ClassDeclarationSyntax>().First();
+        var members = methodSources
+            .Select(text => SyntaxFactory.ParseMemberDeclaration(text + "\n"))
+            .OfType<MemberDeclarationSyntax>()
+            .Select(member => member.WithLeadingTrivia(SyntaxFactory.EndOfLine("\n"), SyntaxFactory.Whitespace("    ")));
+        return root.ReplaceNode(testClass, testClass.AddMembers([.. members])).ToFullString();
+    }
+
     /// <summary>Keeps only the named test methods of a file (and nothing else from the class body).</summary>
     public static string KeepOnly(string source, IReadOnlyCollection<string> keep) =>
         RemoveMethods(source, TestMethods(source).Where(m => !keep.Contains(m)).ToList());

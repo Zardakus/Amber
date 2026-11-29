@@ -66,10 +66,25 @@ internal static class GenerateCommand
         {
             Description = "Keep the temporary sandbox project on disk for inspection.",
         };
+        var maxFixRounds = new Option<int>("--max-fix-rounds")
+        {
+            Description = "LLM fix requests per batch. Assertions fixed from the observed value don't count.",
+            DefaultValueFactory = _ => 3,
+        };
+        var maxTokens = new Option<long>("--max-tokens")
+        {
+            Description = "Token budget for the run (input + output). When reached, no new batch or fix starts; what passed is still delivered.",
+            DefaultValueFactory = _ => 200_000,
+        };
+        var runs = new Option<int>("--runs")
+        {
+            Description = "How many times a test must pass, in separate processes (the last under a different culture) before it is delivered.",
+            DefaultValueFactory = _ => 3,
+        };
 
         var command = new Command("generate", "Generate characterization tests for a class with an LLM. Only tests that compile and pass are delivered.")
         {
-            project, className, method, output, provider, model, effort, baseUrl, batchSize, rules, keepSandbox,
+            project, className, method, output, provider, model, effort, baseUrl, batchSize, maxFixRounds, maxTokens, runs, rules, keepSandbox,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
@@ -89,7 +104,10 @@ internal static class GenerateCommand
                     parseResult.GetValue(method),
                     parseResult.GetValue(batchSize),
                     parseResult.GetValue(rules)?.FullName,
-                    parseResult.GetValue(keepSandbox));
+                    parseResult.GetValue(keepSandbox),
+                    Math.Max(0, parseResult.GetValue(maxFixRounds)),
+                    Math.Max(1, parseResult.GetValue(maxTokens)),
+                    Math.Max(1, parseResult.GetValue(runs)));
 
                 var (mode, recordings) = ReadLlmMode();
                 using var chat = ChatClientFactory.Create(settings, mode, recordings, Secrets());

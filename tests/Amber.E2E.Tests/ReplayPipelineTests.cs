@@ -5,7 +5,8 @@ using Amber.Generation.Recording;
 namespace Amber.E2E.Tests;
 
 /// <summary>
-/// The pipeline with real model replies, replayed from tests/recordings (no API key, no cost).
+/// The pipeline with real model replies (Gemini free tier), replayed from tests/recordings (no API key, no cost).
+/// The expected counts make this a regression test of the pipeline too: same replies, same tests delivered.
 /// If a prompt or the default model settings change, these fail until the recordings are refreshed with
 /// <c>AMBER_LLM_MODE=record</c>: a new prompt must be checked against a new reply.
 /// </summary>
@@ -13,9 +14,14 @@ namespace Amber.E2E.Tests;
 public class ReplayPipelineTests
 {
     [Theory]
-    [InlineData("LegacyPayroll.Calculos.CalculadoraInss")]
-    [InlineData("LegacyPayroll.Ferias.ServicoFerias")]
-    public async Task RecordedReplies_ProduceTestsThatCompileAndPass(string className)
+    [InlineData("LegacyPayroll.Calculos.CalculadoraInss", 13)]
+    [InlineData("LegacyPayroll.Calculos.CalculadoraIrrf", 13)]
+    [InlineData("LegacyPayroll.Ferias.ServicoFerias", 16)]
+    [InlineData("LegacyPayroll.Validacao.ValidadorCpf", 17)]
+    [InlineData("LegacyPayroll.Cadastro.GeradorMatricula", 5)]
+    [InlineData("LegacyPayroll.Exportacao.ExportadorFolha", 6)]
+    [InlineData("LegacyPayroll.Ponto.ControlePonto", 6)]
+    public async Task RecordedReplies_ProduceTestsThatCompileAndPass(string className, int expectedTests)
     {
         using var output = new TempDirectory();
         var settings = new LlmSettings();
@@ -27,7 +33,7 @@ public class ReplayPipelineTests
 
         Assert.All(result.Batches, batch => Assert.Null(batch.Problem));
         Assert.NotNull(result.OutputFile);
-        Assert.True(result.AcceptedTests > 0, "Expected at least one delivered test.");
+        Assert.Equal(expectedTests, result.AcceptedTests);
         Assert.True(result.InputTokens > 0 && result.OutputTokens > 0, "Recordings carry the token usage of the original call.");
     }
 }

@@ -33,7 +33,13 @@ internal static class TextGenerateWriter
             }
             else
             {
-                text.AppendLine($"  generated {batch.Generated}, compiled {batch.Compiled}, passed {batch.Passed}");
+                text.AppendLine($"  generated {batch.Generated}, delivered {batch.Passed}");
+                text.AppendLine($"  fixed without the LLM: {batch.FixedWithoutLlm} assertion(s); LLM fix rounds: {batch.FixRounds} ({batch.FixedByLlm} test(s) fixed, {batch.GuardRejections} fix(es) refused by the guard)");
+            }
+
+            foreach (var quarantined in batch.Quarantined)
+            {
+                text.AppendLine($"  quarantined {quarantined.Name}: {quarantined.Reason}");
             }
 
             foreach (var rejected in batch.Rejected)
@@ -44,6 +50,10 @@ internal static class TextGenerateWriter
 
         text.AppendLine();
         text.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Tokens   {result.InputTokens:N0} in, {result.OutputTokens:N0} out"));
+        if (result.BudgetReached)
+        {
+            text.AppendLine("Budget   reached: some batches or fixes were not attempted (raise --max-tokens).");
+        }
         if (result.OutputFile is { } file)
         {
             text.AppendLine($"Output   {Path.GetRelativePath(currentDirectory, file).Replace('\\', '/')} ({result.AcceptedTests} tests, all passing)");

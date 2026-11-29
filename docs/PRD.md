@@ -60,7 +60,7 @@ amber generate --project <path/to/Target.csproj> --class <Namespace.Type>
                [--method <Name>] [--output ./amber-output]
                [--provider gemini|ollama|anthropic] [--model <id>] [--base-url <url>]
                [--effort Medium] [--batch-size 3] [--keep-sandbox]
-               [--max-fix-rounds 3] [--max-tokens 200000]
+               [--max-fix-rounds 3] [--max-tokens 200000] [--runs 3]
                [--mutation] [--dry-run]
 
 amber analyze  --project <...> --class <...>     # context + classification, no LLM
@@ -114,14 +114,20 @@ Failure handling:
 
 | Failure | Handling |
 |---|---|
-| Compilation error | Compiler diagnostics (code, line, message) go back to the LLM. |
-| Assertion failure, **scalar** value (number, string, bool, etc.) | **Deterministic fix**: the *Actual* value replaces the expected literal. No LLM call and no token cost. |
-| Assertion failure, complex value | Goes to the LLM with the observed values. |
+| Compilation error | The test is set aside so the rest of the file still builds and runs; its compiler diagnostics (code, message) go back to the LLM. Unresolved `using`s are removed. |
+| `Assert.Equal` with a **literal** expected value (number, string, char, bool, `null`) | **Deterministic fix**: the *Actual* value replaces the expected literal, read in the culture the tests ran under (xUnit renders numbers in it). No LLM call and no token cost. Truncated values (`···`) are left to the LLM. |
+| `Assert.True`/`Assert.False` failure | Deterministic: the assertion is flipped. |
+| `Assert.IsType<T>` saw another exception type | Deterministic: `T` becomes the observed type. |
+| Assertion failure, complex value | Goes to the LLM with the failure message. |
 | Method throws | Goes to the LLM. The expected fix wraps the Act in `Record.Exception(() => ...)` and asserts the exception type in the Assert. |
 
-**Arrange/Act guard.** Every LLM-proposed fix to a test is compared with the previous version through the syntax tree. The **Arrange and Act blocks must stay syntactically identical**. Only the expected values in assertions may change, or the Act's call may be wrapped in `Record.Exception`. A fix that violates this is rejected and counts as a used round.
+Fixes are found through the failure's stack trace (the failing line of the test file). The LLM fix **continues the conversation** (system, batch prompt, the model's own reply, then the fix request), so the model sees the code and what it wrote. One fix request per round covers every failing test of the batch.
 
-Once a test passes, it runs repeatedly (default 3 times) to detect non-determinism, and failing tests are quarantined (section 6.2).
+**Arrange/Act guard.** Every LLM-proposed fix to a *failing* test is compared with the previous version through the syntax tree, token by token (formatting and comments don't count; string contents do). The **Arrange and Act blocks must stay identical**. Only the Assert section may change, or the Act's call may be wrapped in `Record.Exception` (or unwrapped, when it turns out not to throw). A fix that violates this is refused, and the test keeps failing until the rounds run out. Compile fixes are not guarded: a test that doesn't compile exercises nothing yet.
+
+**Rounds.** `--max-fix-rounds` counts LLM fix requests per batch. Deterministic fixes don't count, but the loop stops after 10 build-run iterations either way.
+
+**Quarantine.** A test whose deterministically fixed value changes on the next run is quarantined at once as non-deterministic. A test that converges must pass `--runs` times in total (default 3) in separate processes: the extra runs are once more under the machine's culture, and once under a culture with a different decimal separator (invariant culture if the machine uses `,`, `pt-BR` otherwise). A test that fails a rerun is quarantined as non-deterministic or culture-dependent, with the reason in the report.
 
 ### 6.5 Output
 
@@ -156,7 +162,7 @@ The user copies the test file into their own test project.
 
 ### 6.7 Limits and cost
 
-- `--max-fix-rounds` (default **3**) per batch, covering compilation and assertion fixes. A test still failing after this is dropped as "did not converge".
+- `--max-fix-rounds` (default **3**): LLM fix requests per batch, for compilation and behavior fixes. Deterministic fixes are free. A test still failing after this is dropped as "did not converge", with its last problem and what happened in each round.
 - `--max-tokens` (default about **200k**, to be calibrated) per run. When the budget is reached, Amber **stops starting new batches**, finishes the current one, and delivers the partial result with the report. It does not abort.
 - Token counts come from `UsageDetails` in Microsoft.Extensions.AI on every call.
 - The project runs at **zero cost** (see 6.8), so the report shows **tokens**, not money. An optional price table (JSON, keyed by model) can add an estimated cost for paid providers; a model missing from the table shows tokens only.
@@ -253,7 +259,7 @@ Stryker is the first item to cut. If time runs out, it moves to **v1.1**.
 - [ ] Calibrate the `--max-tokens` default and the number of repeated runs for non-determinism (start at 3) once M2 runs.
 - [ ] Finalize the initial problematic-API list (section 6.2) in its configuration file.
 - [ ] Decide whether the Windows CI job is required or optional after the first E2E test.
-- [ ] Culture: the sandbox runs tests under the machine's culture. Code that formats with the current culture produces tests that only pass under that culture. Decide in M2 whether to run under a fixed culture, or to quarantine tests whose result changes with the culture.
+- [x] Culture (decided in M2): tests run under the machine's culture, explicitly, and the last rerun uses a culture with a different decimal separator; a test whose result depends on the culture is quarantined (6.4), because it would fail on a machine or CI agent with another culture.
 - [ ] Refusals: a refused batch is reported as failed. For the optional Anthropic provider, its server-side refusal fallback (beta) is not enabled through `IChatClient`.
 
 ## 14. Roadmap after v1

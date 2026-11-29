@@ -66,7 +66,7 @@ public static class PromptBuilder
         return notes.ToString().TrimEnd();
     }
 
-    private static string ReadTemplate(string name)
+    internal static string ReadTemplate(string name)
     {
         using var stream = typeof(PromptBuilder).Assembly.GetManifestResourceStream($"Amber.Generation.Prompts.{name}")
             ?? throw new InvalidOperationException($"Prompt template '{name}' is missing.");

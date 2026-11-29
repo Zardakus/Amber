@@ -24,6 +24,11 @@ public static class TestGenerator
         {
             response = await client.GetResponseAsync(messages, settings.ToChatOptions(), cancellationToken).ConfigureAwait(false);
         }
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // The SDK's own timeout surfaces as a cancellation; only the user's Ctrl+C should cancel the run.
+            throw new AmberGenerationException($"The call to {settings.Provider} ({settings.Model}) timed out.", ex);
+        }
         catch (Exception ex) when (ex is not (OperationCanceledException or AmberGenerationException))
         {
             throw new AmberGenerationException($"The call to {settings.Provider} ({settings.Model}) failed: {ex.Message}", ex);

@@ -34,13 +34,19 @@ public static class ChatClientFactory
 
         if (provider.Name == LlmProviders.Anthropic)
         {
-            return new AnthropicClient { ApiKey = apiKey }.AsIChatClient(settings.Model, settings.MaxOutputTokens);
+            return new AnthropicClient { ApiKey = apiKey, Timeout = RequestTimeout }.AsIChatClient(settings.Model, settings.MaxOutputTokens);
         }
 
         var endpoint = new Uri(settings.BaseUrl ?? provider.BaseUrl!);
-        var client = new OpenAIClient(new ApiKeyCredential(apiKey), new OpenAIClientOptions { Endpoint = endpoint });
-        return client.GetChatClient(settings.Model).AsIChatClient();
+        var options = new OpenAIClientOptions { Endpoint = endpoint, NetworkTimeout = RequestTimeout };
+        return new OpenAIClient(new ApiKeyCredential(apiKey), options).GetChatClient(settings.Model).AsIChatClient();
     }
+
+    /// <summary>
+    /// How long one request may take. Models that reason before answering can need minutes for a batch of
+    /// several methods, longer than the SDKs' defaults (the OpenAI SDK gives up after 100 seconds).
+    /// </summary>
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(10);
 
     private static string RequireKey(string keyName, Func<string, string?> getSecret)
     {
