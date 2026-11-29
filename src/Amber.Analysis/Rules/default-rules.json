@@ -1,0 +1,94 @@
+{
+  "rules": [
+    {
+      "id": "clock",
+      "description": "Reads the system clock",
+      "patterns": [
+        { "member": "System.DateTime.Now" },
+        { "member": "System.DateTime.UtcNow" },
+        { "member": "System.DateTime.Today" },
+        { "member": "System.DateTimeOffset.Now" },
+        { "member": "System.DateTimeOffset.UtcNow" },
+        { "member": "System.Diagnostics.Stopwatch.*" }
+      ]
+    },
+    {
+      "id": "filesystem",
+      "description": "Touches the file system",
+      "patterns": [
+        { "member": "System.IO.File.*" },
+        { "member": "System.IO.Directory.*" },
+        { "member": "System.IO.Path.GetTempFileName" },
+        { "creates": "System.IO.FileStream" },
+        { "creates": "System.IO.FileInfo" },
+        { "creates": "System.IO.DirectoryInfo" },
+        { "creates": "System.IO.FileSystemWatcher" }
+      ]
+    },
+    {
+      "id": "database",
+      "description": "Opens a database connection",
+      "patterns": [
+        { "creates": "System.Data.Common.DbConnection" },
+        { "creates": "System.Data.Common.DbCommand" }
+      ]
+    },
+    {
+      "id": "network",
+      "description": "Uses the network",
+      "patterns": [
+        { "creates": "System.Net.Http.HttpClient" },
+        { "creates": "System.Net.WebClient" },
+        { "creates": "System.Net.Sockets.Socket" },
+        { "creates": "System.Net.Sockets.TcpClient" },
+        { "member": "System.Net.Dns.*" }
+      ]
+    },
+    {
+      "id": "environment",
+      "description": "Reads the machine or process environment",
+      "patterns": [
+        { "member": "System.Environment.GetEnvironmentVariable" },
+        { "member": "System.Environment.GetEnvironmentVariables" },
+        { "member": "System.Environment.MachineName" },
+        { "member": "System.Environment.UserName" },
+        { "member": "System.Environment.CurrentDirectory" },
+        { "member": "System.Environment.TickCount" },
+        { "member": "System.Environment.TickCount64" },
+        { "member": "System.Environment.ProcessId" },
+        { "member": "System.Environment.Exit" },
+        { "member": "System.Environment.GetCommandLineArgs" }
+      ]
+    },
+    {
+      "id": "randomness",
+      "description": "Produces random values",
+      "patterns": [
+        { "creates": "System.Random", "withoutArguments": true },
+        { "member": "System.Random.Shared" },
+        { "member": "System.Guid.NewGuid" },
+        { "member": "System.Security.Cryptography.RandomNumberGenerator.*" }
+      ]
+    },
+    {
+      "id": "timing",
+      "description": "Waits on real time",
+      "patterns": [
+        { "member": "System.Threading.Thread.Sleep" },
+        { "member": "System.Threading.Tasks.Task.Delay" },
+        { "creates": "System.Threading.Timer" },
+        { "creates": "System.Timers.Timer" }
+      ]
+    },
+    {
+      "id": "console",
+      "description": "Waits for console input",
+      "patterns": [
+        { "member": "System.Console.Read" },
+        { "member": "System.Console.ReadLine" },
+        { "member": "System.Console.ReadKey" },
+        { "member": "System.Console.In" }
+      ]
+    }
+  ]
+}

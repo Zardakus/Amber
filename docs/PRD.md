@@ -89,6 +89,9 @@ Each batch prompt includes:
 - the **full source** of the methods in the batch;
 - a **skeleton** of the rest of the class: signatures without bodies, constructors, fields and properties;
 - the **construction surface** of the referenced types (parameters, return types, constructor dependencies), **one level deep**: public constructors, settable or `init` properties, members of interfaces to be mocked, and enum values. Method bodies are never included;
+- two narrow extensions of that level, because a test cannot be written without them:
+  - the types in the member signatures of **mocked** interfaces and abstract classes (for example the `Funcionario` that `IRepositorioFuncionario.ObterPorId` returns), so the mock can be configured;
+  - **enums** used by the referenced types' properties and constructors, because the model cannot guess their members;
 - **no BCL or NuGet-package types**, which the model already knows;
 - the classification from section 6.2, for example "depends on `IRepositorioFuncionario`: mock it with NSubstitute";
 - the required test conventions: one `[Fact]` per test, **`// Arrange`, `// Act`, `// Assert` comments required**, and names in the form `Method_Scenario_ExpectedResult`.
@@ -197,7 +200,8 @@ The sample is written from scratch in a deliberately legacy style (long methods,
 | `ControlePonto` (uses `DateTime.Now`) | Not testable, detected statically |
 | `ExportadorFolha` (`File.WriteAllText`, `new SqlConnection`) | Not testable |
 | `ValidadorCpf` (throws) | Characterization with `Assert.Throws` |
-| A class with an unseeded `Random` or `Guid.NewGuid` in its output | Quarantine for non-determinism |
+| `GeradorMatricula` (unseeded `Random`, `Guid.NewGuid`) | Not testable, detected statically |
+| `GeradorMatricula.GerarMatricula` (`string.GetHashCode()`, which changes between processes) | Quarantine for non-determinism (no static rule catches it) |
 
 The sample is both the E2E fixture and the README demo.
 

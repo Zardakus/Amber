@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/LegacyPayroll/LegacyPayroll.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Amber.Analysis/Amber.Analysis.csproj" />
+    <Project Path="src/Amber.Cli/Amber.Cli.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Amber.Analysis.Tests/Amber.Analysis.Tests.csproj" />
+  </Folder>
+</Solution>

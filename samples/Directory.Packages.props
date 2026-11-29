@@ -1,0 +1,6 @@
+<Project>
+  <!-- The sample manages its own package versions, like an independent legacy project would. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
