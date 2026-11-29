@@ -2,9 +2,9 @@ using System.Diagnostics;
 
 namespace Amber.Analysis.Loading;
 
-internal sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
+public sealed record ProcessResult(int ExitCode, string StandardOutput, string StandardError);
 
-internal static class ProcessRunner
+public static class ProcessRunner
 {
     public static async Task<ProcessResult> RunAsync(
         string fileName, IEnumerable<string> arguments, string workingDirectory, CancellationToken cancellationToken)

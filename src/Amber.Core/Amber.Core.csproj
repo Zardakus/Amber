@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Amber.Core</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Amber.Analysis\Amber.Analysis.csproj" />
+    <ProjectReference Include="..\Amber.Generation\Amber.Generation.csproj" />
+    <ProjectReference Include="..\Amber.Verification\Amber.Verification.csproj" />
+  </ItemGroup>
+
+</Project>

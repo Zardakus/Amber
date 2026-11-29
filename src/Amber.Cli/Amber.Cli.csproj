@@ -8,10 +8,13 @@
 
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Amber.Analysis\Amber.Analysis.csproj" />
+    <ProjectReference Include="..\Amber.Core\Amber.Core.csproj" />
   </ItemGroup>
 
 </Project>
