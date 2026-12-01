@@ -18,6 +18,14 @@ public class TestCulturesTests
     }
 
     [Fact]
+    public void FailingLine_ReadsUnixPathsToo()
+    {
+        var result = new TestResult("A", "M", TestOutcome.Failed, "x", "   at App.Tests.SutTests_Batch01.M() in /tmp/amber/x/Tests/Batch01.cs:line 9");
+
+        Assert.Equal(9, result.FailingLine("Batch01.cs"));
+    }
+
+    [Fact]
     public void FailingLine_ComesFromTheTestFilesStackFrame()
     {
         var result = new TestResult("A", "M", TestOutcome.Failed, "x", """

@@ -28,7 +28,9 @@ public sealed partial record TestResult(string ClassName, string Method, TestOut
 
         foreach (Match match in StackLine().Matches(StackTrace))
         {
-            if (string.Equals(Path.GetFileName(match.Groups["file"].Value), testFileName, StringComparison.OrdinalIgnoreCase))
+            // Split on both separators: Path.GetFileName only knows the current OS's.
+            var fileName = match.Groups["file"].Value.Split('/', '\\')[^1];
+            if (string.Equals(fileName, testFileName, StringComparison.OrdinalIgnoreCase))
             {
                 return int.Parse(match.Groups["line"].Value, CultureInfo.InvariantCulture);
             }
