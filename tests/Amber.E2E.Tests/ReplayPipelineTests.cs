@@ -28,12 +28,30 @@ public class ReplayPipelineTests
         using var replay = new ReplayChatClient(settings, Repository.Recordings);
 
         var result = await new GenerationPipeline(replay).RunAsync(
-            new GenerateRequest(Repository.LegacyPayroll, className, output.Path, settings),
+            new GenerateRequest(Repository.LegacyPayroll, className, output.Path, settings, Coverage: false),
             TestContext.Current.CancellationToken);
 
         Assert.All(result.Batches, batch => Assert.Null(batch.Problem));
         Assert.NotNull(result.OutputFile);
         Assert.Equal(expectedTests, result.AcceptedTests);
         Assert.True(result.InputTokens > 0 && result.OutputTokens > 0, "Recordings carry the token usage of the original call.");
+    }
+
+    [Fact]
+    public async Task Coverage_IsMeasuredOnTheDeliveredTests()
+    {
+        using var output = new TempDirectory();
+        var settings = new LlmSettings();
+        using var replay = new ReplayChatClient(settings, Repository.Recordings);
+
+        var result = await new GenerationPipeline(replay).RunAsync(
+            new GenerateRequest(Repository.LegacyPayroll, "LegacyPayroll.Ponto.ControlePonto", output.Path, settings),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Coverage is not null, $"Coverage missing: {result.CoverageProblem}");
+        var calcular = Assert.Single(result.Coverage.Methods, m => m.Method.StartsWith("CalcularHorasExtras(", StringComparison.Ordinal));
+        Assert.Equal(calcular.TotalLines, calcular.CoveredLines);
+        var registrar = Assert.Single(result.Coverage.Methods, m => m.Method.StartsWith("RegistrarEntrada(", StringComparison.Ordinal));
+        Assert.Equal(0, registrar.CoveredLines); // not testable: it reads the clock, so no test calls it
     }
 }

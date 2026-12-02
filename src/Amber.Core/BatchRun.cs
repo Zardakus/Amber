@@ -3,6 +3,7 @@ using Amber.Analysis;
 using Amber.Generation;
 using Amber.Verification;
 using Amber.Verification.Fixing;
+using Amber.Verification.Quality;
 using Microsoft.Extensions.AI;
 
 namespace Amber.Core;
@@ -80,14 +81,18 @@ internal sealed class BatchRun(
         }
 
         _generated = file.TestMethods.Count;
-        var converged = await ConvergeAsync(TestFileEditor.RenameClass(file.Source, ClassName), cancellationToken).ConfigureAwait(false);
+
+        // Trivial tests go before any build: no fix round is spent on a test that asserts nothing.
+        var initial = RejectTrivial(TestFileEditor.RenameClass(file.Source, ClassName));
+        var converged = await ConvergeAsync(initial, cancellationToken).ConfigureAwait(false);
         if (converged.Problem is not null)
         {
             sandbox.DeleteTestFile(FileName);
             return Fail(converged.Problem);
         }
 
-        var source = await QuarantineAsync(converged.Source!, cancellationToken).ConfigureAwait(false);
+        // Again after the loop: an LLM fix may have turned a real assertion into a trivial one.
+        var source = await QuarantineAsync(RejectTrivial(converged.Source!), cancellationToken).ConfigureAwait(false);
         var passed = TestFileEditor.TestMethods(source);
         if (passed.Count == 0)
         {
@@ -100,7 +105,7 @@ internal sealed class BatchRun(
 
         progress?.Report($"  {passed.Count} of {_generated} delivered ({_fixedWithoutLlm} assertions fixed without the LLM, {_fixRounds} LLM fix rounds, {_quarantined.Count} quarantined).");
         return new BatchOutcome(
-            number, methods, _generated, passed.Count, _fixRounds, _fixedWithoutLlm,
+            number, methods, _generated, passed.Count, passed, _fixRounds, _fixedWithoutLlm,
             passed.Count(_llmFixed.Contains), _guardRejections, _rejected, _quarantined, null, _inputTokens, _outputTokens);
     }
 
@@ -135,7 +140,7 @@ internal sealed class BatchRun(
             {
                 if (failure.Outcome != TestOutcome.Failed)
                 {
-                    source = Drop(source, failure.Method, failure.Outcome.ToString().ToLowerInvariant());
+                    source = Drop(source, failure.Method, failure.Outcome.ToString().ToLowerInvariant(), RejectionKind.NotRun);
                     changedNow++;
                     continue;
                 }
@@ -145,7 +150,7 @@ internal sealed class BatchRun(
                     && _deterministicallyFixed.TryGetValue(failure.Method, out var fixedAt)
                     && fixedAt.Line == failingLine)
                 {
-                    _quarantined.Add(new RejectedTest(failure.Method, $"non-deterministic: the observed value changed between runs ({fixedAt.Description}, then {FirstLines(failure.FailureMessage, 3)})"));
+                    _quarantined.Add(new RejectedTest(failure.Method, $"non-deterministic: the observed value changed between runs ({fixedAt.Description}, then {FirstLines(failure.FailureMessage, 3)})", RejectionKind.Quarantined));
                     source = TestFileEditor.RemoveMethods(source, [failure.Method]);
                     changedNow++;
                     continue;
@@ -192,7 +197,7 @@ internal sealed class BatchRun(
                 var why = budget.Exhausted ? "token budget reached" : $"did not converge after {_fixRounds} LLM fix rounds";
                 foreach (var test in toFix)
                 {
-                    source = Drop(source, test.Name, $"{why}; last problem: {_lastProblem[test.Name]}{Notes(test.Name)}");
+                    source = Drop(source, test.Name, $"{why}; last problem: {_lastProblem[test.Name]}{Notes(test.Name)}", budget.Exhausted ? RejectionKind.BudgetReached : RejectionKind.DidNotConverge);
                 }
 
                 continue; // verify what is left (it may include deterministic fixes)
@@ -340,7 +345,7 @@ internal sealed class BatchRun(
                 var reason = culture.Equals(s_primaryCulture)
                     ? $"non-deterministic: passed, then failed on rerun {run}: {FirstLines(failure.FailureMessage, 3)}"
                     : $"depends on the current culture: passes under {TestCultures.Describe(s_primaryCulture)}, fails under {TestCultures.Describe(culture)}: {FirstLines(failure.FailureMessage, 3)}";
-                _quarantined.Add(new RejectedTest(failure.Method, reason));
+                _quarantined.Add(new RejectedTest(failure.Method, reason, RejectionKind.Quarantined));
                 source = TestFileEditor.RemoveMethods(source, [failure.Method]);
             }
         }
@@ -380,9 +385,19 @@ internal sealed class BatchRun(
     private string Notes(string method) =>
         _notes.TryGetValue(method, out var notes) ? $" ({string.Join("; ", notes)})" : string.Empty;
 
-    private string Drop(string source, string method, string reason)
+    private string RejectTrivial(string source)
     {
-        _rejected.Add(new RejectedTest(method, reason));
+        foreach (var trivial in TrivialityGate.Find(source))
+        {
+            source = Drop(source, trivial.Name, $"trivial ({trivial.Rule}): {trivial.Reason}", RejectionKind.Trivial);
+        }
+
+        return source;
+    }
+
+    private string Drop(string source, string method, string reason, RejectionKind kind = RejectionKind.DidNotConverge)
+    {
+        _rejected.Add(new RejectedTest(method, reason, kind));
         return TestFileEditor.RemoveMethods(source, [method]);
     }
 
@@ -390,7 +405,7 @@ internal sealed class BatchRun(
     {
         progress?.Report($"  Batch {number} produced no tests: {problem}");
         return new BatchOutcome(
-            number, methods, _generated, 0, _fixRounds, _fixedWithoutLlm, 0, _guardRejections,
+            number, methods, _generated, 0, [], _fixRounds, _fixedWithoutLlm, 0, _guardRejections,
             _rejected, _quarantined, problem, _inputTokens, _outputTokens);
     }
 

@@ -280,6 +280,60 @@ public class ScriptedPipelineTests
     }
 
     [Fact]
+    public async Task TrivialTests_AreRejectedBeforeAnyFixRound()
+    {
+        const string reply = """
+            ```csharp
+            using LegacyPayroll.Calculos;
+            using Xunit;
+
+            namespace LegacyPayroll.Calculos.Tests;
+
+            public class CalculadoraInssTests
+            {
+                [Fact]
+                public void CalcularContribuicao_Zero_RetornaZero()
+                {
+                    // Arrange
+                    var calculadora = new CalculadoraInss();
+
+                    // Act
+                    var result = calculadora.CalcularContribuicao(0m);
+
+                    // Assert
+                    Assert.Equal(0m, result);
+                }
+
+                [Fact]
+                public void CalcularContribuicao_Qualquer_NaoQuebra()
+                {
+                    // Arrange
+                    var calculadora = new CalculadoraInss();
+
+                    // Act
+                    var result = calculadora.CalcularContribuicao(1234m);
+
+                    // Assert
+                    Assert.True(true);
+                }
+            }
+            ```
+            """;
+
+        using var output = new TempDirectory();
+        var model = new ScriptedChatClient(reply);
+
+        var result = await Run(model, Inss, output, method: "CalcularContribuicao");
+
+        var batch = Assert.Single(result.Batches);
+        Assert.Equal(["CalcularContribuicao_Zero_RetornaZero"], batch.Delivered);
+        var trivial = Assert.Single(batch.Rejected);
+        Assert.Equal(RejectionKind.Trivial, trivial.Kind);
+        Assert.Contains("ConstantAssertion", trivial.Reason, StringComparison.Ordinal);
+        Assert.Equal((1, 0), (model.Calls, batch.FixRounds));
+    }
+
+    [Fact]
     public async Task AReplyWithoutCode_DeliversNothing()
     {
         using var output = new TempDirectory();
@@ -310,6 +364,6 @@ public class ScriptedPipelineTests
         new GenerationPipeline(model).RunAsync(
             new GenerateRequest(
                 Repository.LegacyPayroll, className, output.Path, new LlmSettings(), method, batchSize,
-                MaxFixRounds: maxFixRounds, MaxTokens: maxTokens),
+                MaxFixRounds: maxFixRounds, MaxTokens: maxTokens, Coverage: false),
             TestContext.Current.CancellationToken);
 }

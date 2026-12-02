@@ -15,6 +15,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Amber.Analysis\Amber.Analysis.csproj" />
     <ProjectReference Include="..\Amber.Core\Amber.Core.csproj" />
+    <ProjectReference Include="..\Amber.Reporting\Amber.Reporting.csproj" />
   </ItemGroup>
 
 </Project>

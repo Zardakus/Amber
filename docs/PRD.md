@@ -60,7 +60,7 @@ amber generate --project <path/to/Target.csproj> --class <Namespace.Type>
                [--method <Name>] [--output ./amber-output]
                [--provider gemini|ollama|anthropic] [--model <id>] [--base-url <url>]
                [--effort Medium] [--batch-size 3] [--keep-sandbox]
-               [--max-fix-rounds 3] [--max-tokens 200000] [--runs 3]
+               [--max-fix-rounds 3] [--max-tokens 200000] [--runs 3] [--no-coverage]
                [--mutation] [--dry-run]
 
 amber analyze  --project <...> --class <...>     # context + classification, no LLM
@@ -134,30 +134,33 @@ Fixes are found through the failure's stack trace (the failing line of the test 
 The Amber tool writes to only two places: the sandbox and `--output`. Under `--output`:
 
 - `<Class>Tests.cs`, with only the tests that passed every gate;
-- `report.md`, a human-readable report;
-- `report.json`, a machine-readable report.
+- `<Class>Tests.report.md`, a human-readable report;
+- `<Class>Tests.report.json`, a machine-readable report with a `schemaVersion`.
 
-The report covers:
+The reports are named after the test class so several classes can share one `--output`, and they are written even when no test is delivered (they explain why). Both are rendered from one model, so they never disagree. They cover:
 
-- each method's category (testable, not testable with reason and line, quarantined);
-- accepted tests, and rejected tests with the reason (did not converge with the last error, trivial with the rule, guard violation);
-- number of rounds per batch;
-- fixes made without the LLM;
-- tokens in and out per batch and in total;
-- estimated cost;
-- coverage, and the mutation score when `--mutation` is used.
+- the run's settings (provider, model, effort, limits) and when it ran;
+- each method's category (testable, or not testable with the rule, the symbol, the line and the call chain);
+- per batch: generated and delivered tests, the names of the delivered ones, rejected tests with their kind (trivial with the rule, did not converge with the last problem and what each fix round did, budget reached, not run) and quarantined tests with the reason;
+- fixes made without the LLM, LLM fix rounds, tests the LLM fixed, fixes the guard refused;
+- tokens in and out per batch and in total, against the budget (no money: the project runs at zero cost, see 6.8);
+- line and branch coverage of the class and of each method;
+- the mutation score when `--mutation` is used (M4).
 
 The user copies the test file into their own test project.
 
 ### 6.6 Quality gates
 
-1. **Mandatory static gate, inside the loop.** Each rule is a small Roslyn analyzer with its own unit tests. A test is rejected if:
-   - it has no assertion;
-   - it has a tautological assertion (`Assert.True(true)`, `Assert.Equal(x, x)`);
-   - its only assertion is `NotNull` or `IsType` on the result;
-   - its assertions do not depend on the result of the Act;
-   - it duplicates another test (same Act with the same arguments).
-2. **Coverage (coverlet).** Line and branch coverage of the target class, **informational only**.
+1. **Mandatory static gate, inside the loop** (`TrivialityGate`). Each rule is a small syntax check with its own unit tests; the first one that matches names the rejection. It runs on the model's first reply, before any build, so no fix round is spent on a test that asserts nothing, and again after the loop, because an LLM fix could weaken an assertion. A test is rejected if:
+   - it has no `// Act` and `// Assert` markers (`NoSections`);
+   - its Assert section has no assertion (`NoAssertion`); an NSubstitute check such as `repo.Received(1).Save(x)` counts as one;
+   - every assertion is constant (`ConstantAssertion`): only literals, like `Assert.True(true)` or `Assert.Equal(1, 1)`, or the same expression on both sides, like `Assert.Equal(x, x)`;
+   - it only checks null-ness or type (`TypeOrNullOnly`): `NotNull`, `IsType` and similar on a **returned value**, or only `NotNull`/`Null` on an exception captured with `Record.Exception` (that says it threw, not what). `Assert.IsType<ArgumentException>(exception)` is the exception's characterization and is kept;
+   - no assertion reads what the Act produced (`IndependentOfAct`), or, for a `void` call, anything the Arrange set up;
+   - it repeats an earlier test's Arrange and Act exactly (`Duplicate`).
+
+   Format checks such as `Assert.Matches("^2020-[0-9]{5}$", result)` read the result and are kept: for code that is partly non-deterministic, they are the most a test can pin down.
+2. **Coverage (coverlet), informational.** After delivery, the delivered tests run once more under `coverlet.console`, which instruments the sandbox's copy of the target assembly (never the user's build output). The tool is installed on first use into `<temp>/amber/tools` (`--no-coverage` skips it), and runs with `DOTNET_ROLL_FORWARD=Major` so a machine with only the .NET 10 runtime can use it. Line and branch coverage are reported for the class and per method, with lambdas folded into their method. A coverage failure is reported, never fatal.
 3. **Mutation testing (Stryker.NET), opt-in** via `--mutation`. It runs once after the loop and the score is reported only. It can be cut to v1.1 if the schedule slips.
 
 ### 6.7 Limits and cost
