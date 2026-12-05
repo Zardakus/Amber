@@ -4,6 +4,9 @@ using Amber.Generation;
 namespace Amber.Core;
 
 /// <param name="BatchSize">How many method names go into one prompt (overloads of a name always go together).</param>
+/// <param name="MaxFixRounds">How many times per batch the LLM may be asked to fix failing tests. Deterministic fixes don't count.</param>
+/// <param name="MaxTokens">Token budget for the whole run (input + output). When reached, no new batch or fix is started.</param>
+/// <param name="Runs">How many times a passing test must pass in total (separate processes, the last under a different culture).</param>
 /// <param name="KeepSandbox">Leave the sandbox directory on disk, for debugging.</param>
 public sealed record GenerateRequest(
     string ProjectPath,
@@ -13,35 +16,63 @@ public sealed record GenerateRequest(
     string? MethodName = null,
     int BatchSize = 3,
     string? RulesPath = null,
-    bool KeepSandbox = false);
+    bool KeepSandbox = false,
+    int MaxFixRounds = 3,
+    long MaxTokens = 200_000,
+    int Runs = 3);
 
 /// <summary>A generated test that was not delivered, and why.</summary>
 public sealed record RejectedTest(string Name, string Reason);
 
+/// <param name="Generated">Tests in the model's first reply.</param>
+/// <param name="Passed">Tests delivered from this batch.</param>
+/// <param name="FixRounds">LLM fix requests made for this batch.</param>
+/// <param name="FixedWithoutLlm">Assertions corrected deterministically from the observed value.</param>
+/// <param name="FixedByLlm">Delivered tests that needed an LLM fix first.</param>
+/// <param name="GuardRejections">LLM fixes refused because they changed Arrange or Act.</param>
+/// <param name="Quarantined">Tests that passed once and then failed on a rerun (non-deterministic or culture-dependent).</param>
 /// <param name="Problem">Why the whole batch produced nothing (refusal, no code block, file does not compile...), if it did.</param>
 public sealed record BatchOutcome(
     int Number,
     IReadOnlyList<string> Methods,
     int Generated,
-    int Compiled,
     int Passed,
+    int FixRounds,
+    int FixedWithoutLlm,
+    int FixedByLlm,
+    int GuardRejections,
     IReadOnlyList<RejectedTest> Rejected,
+    IReadOnlyList<RejectedTest> Quarantined,
     string? Problem,
     long InputTokens,
     long OutputTokens);
 
 /// <param name="OutputFile">The delivered test file, or null when no test passed.</param>
+/// <param name="BudgetReached">The token budget ran out, so some batches or fixes were not attempted.</param>
 public sealed record GenerateResult(
     ClassAnalysis Analysis,
     IReadOnlyList<BatchOutcome> Batches,
     string? OutputFile,
     int AcceptedTests,
     string? Problem,
-    string? SandboxDirectory)
+    string? SandboxDirectory,
+    bool BudgetReached = false)
 {
     public long InputTokens => Batches.Sum(b => b.InputTokens);
 
     public long OutputTokens => Batches.Sum(b => b.OutputTokens);
+}
+
+/// <summary>Tokens spent so far in a run, against the budget from <c>--max-tokens</c>.</summary>
+public sealed class TokenBudget(long max)
+{
+    public long Max { get; } = max;
+
+    public long Used { get; private set; }
+
+    public bool Exhausted => Used >= Max;
+
+    public void Spend(LlmReply reply) => Used += reply.InputTokens + reply.OutputTokens;
 }
 
 /// <summary>A failure of the sandbox itself (for example, the packages could not be restored). The message is shown as is.</summary>

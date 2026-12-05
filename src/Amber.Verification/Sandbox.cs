@@ -90,11 +90,21 @@ public sealed class Sandbox : IDisposable
         return new BuildResult(succeeded, errors, output);
     }
 
-    /// <summary>Runs the tests, optionally only one test class, and returns per-test results.</summary>
-    public async Task<TestRunResult> RunTestsAsync(string? testClass, CancellationToken cancellationToken)
+    /// <summary>Runs the tests, optionally only one test class, under a given culture, and returns per-test results.</summary>
+    /// <param name="culture">
+    /// The culture the tests run under. It is always explicit, because xUnit renders numbers in it and the
+    /// assertion fixer has to read them back the same way. Null means <see cref="CultureInfo.CurrentCulture"/>.
+    /// </param>
+    public async Task<TestRunResult> RunTestsAsync(string? testClass, CancellationToken cancellationToken, CultureInfo? culture = null)
     {
         var resultsPath = Path.Combine(Directory, $"results-{Guid.NewGuid():N}.xml");
-        List<string> arguments = [Path.Combine(Directory, "bin", $"{ProjectName}.dll"), "-noLogo", "-noColor", "-result-xml", resultsPath];
+        var cultureName = (culture ?? CultureInfo.CurrentCulture).Name;
+        List<string> arguments =
+        [
+            Path.Combine(Directory, "bin", $"{ProjectName}.dll"),
+            "-noLogo", "-noColor", "-result-xml", resultsPath,
+            "-culture", cultureName.Length == 0 ? "invariant" : cultureName,
+        ];
         if (testClass is not null)
         {
             arguments.AddRange(["-class", testClass]);

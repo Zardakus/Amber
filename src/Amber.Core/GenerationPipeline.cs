@@ -1,3 +1,4 @@
+using System.Globalization;
 using Amber.Analysis;
 using Amber.Generation;
 using Amber.Verification;
@@ -6,9 +7,9 @@ using Microsoft.Extensions.AI;
 namespace Amber.Core;
 
 /// <summary>
-/// The M1 pipeline: analyze, then for each batch of testable methods ask the LLM for tests, compile them in the
-/// sandbox (dropping tests that don't compile), run them and keep only the ones that pass. There is no fix loop yet:
-/// a failing test is discarded, not corrected.
+/// The generate pipeline: analyze, then for each batch of testable methods ask the LLM for tests and run the
+/// build-run-fix loop in the sandbox (see <see cref="BatchRun"/>). Batches that converge are merged, verified once
+/// more and written to the output. A failing test is corrected (assertion only), never the code under test.
 /// </summary>
 public sealed class GenerationPipeline(IChatClient chat, IProgress<string>? progress = null)
 {
@@ -34,21 +35,25 @@ public sealed class GenerationPipeline(IChatClient chat, IProgress<string>? prog
             throw new AmberVerificationException("The sandbox test project does not build:\n" + Summarize(warmUp));
         }
 
+        var budget = new TokenBudget(request.MaxTokens);
+        var budgetReached = false;
         var outcomes = new List<BatchOutcome>();
         var kept = new List<string>();
         for (var i = 0; i < batches.Count; i++)
         {
-            var batch = new BatchRun(i + 1, batches.Count, batches[i], target, sandbox, request.Llm, chat, progress);
+            var batch = new BatchRun(i + 1, batches.Count, batches[i], target, sandbox, request, budget, chat, progress);
             var outcome = await batch.RunAsync(cancellationToken).ConfigureAwait(false);
             outcomes.Add(outcome);
+            budgetReached |= batch.StoppedByBudget;
             if (outcome.Passed > 0)
             {
                 kept.Add(batch.FileName);
             }
         }
 
+        // Partial results are still delivered when the budget ran out: the report says what was skipped.
         var (outputFile, accepted, problem) = await DeliverAsync(target, sandbox, kept, request.OutputDirectory, cancellationToken).ConfigureAwait(false);
-        return new GenerateResult(target.Result, outcomes, outputFile, accepted, problem, request.KeepSandbox ? sandbox.Directory : null);
+        return new GenerateResult(target.Result, outcomes, outputFile, accepted, problem, request.KeepSandbox ? sandbox.Directory : null, budgetReached);
     }
 
     /// <summary>Merges the passing tests of every batch into one file, verifies it once more, and writes it to the output.</summary>
@@ -78,7 +83,7 @@ public sealed class GenerationPipeline(IChatClient chat, IProgress<string>? prog
             return (null, 0, "The merged test file does not compile:\n" + Summarize(build));
         }
 
-        var run = await sandbox.RunTestsAsync($"{testNamespace}.{testClass}", cancellationToken).ConfigureAwait(false);
+        var run = await sandbox.RunTestsAsync($"{testNamespace}.{testClass}", cancellationToken, CultureInfo.CurrentCulture).ConfigureAwait(false);
         var failing = run.Results.Where(r => r.Outcome != TestOutcome.Passed).Select(r => r.Method).ToList();
         if (run.Problem is not null || failing.Count > 0 || run.Results.Count == 0)
         {

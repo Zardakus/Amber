@@ -44,6 +44,12 @@ public sealed partial record GeneratedTestFile(string Source, IReadOnlyList<stri
         return new GeneratedTestFile(source, facts);
     }
 
+    /// <summary>The contents of the first C# code block of a reply, or null when there is none.</summary>
+    public static string? ExtractCode(string reply) =>
+        CodeBlock().Match(reply) is { Success: true } match
+            ? match.Groups["code"].Value.Replace("\r\n", "\n", StringComparison.Ordinal).Trim() + "\n"
+            : null;
+
     internal static bool IsFact(MethodDeclarationSyntax method) =>
         method.AttributeLists
             .SelectMany(list => list.Attributes)
