@@ -5,10 +5,10 @@ using Amber.Core;
 
 namespace Amber.Cli.Output;
 
-/// <summary>Human-readable summary of <c>amber generate</c>. The full Markdown/JSON report comes in M3.</summary>
+/// <summary>Console summary of <c>amber generate</c>. The details are in the Markdown and JSON reports.</summary>
 internal static class TextGenerateWriter
 {
-    public static string Write(GenerateResult result, string currentDirectory)
+    public static string Write(GenerateResult result, string currentDirectory, IReadOnlyList<string> reports)
     {
         var text = new StringBuilder();
         var analysis = result.Analysis;
@@ -54,14 +54,21 @@ internal static class TextGenerateWriter
         {
             text.AppendLine("Budget   reached: some batches or fixes were not attempted (raise --max-tokens).");
         }
+
+        text.AppendLine(result.Coverage is { } coverage
+            ? string.Create(CultureInfo.InvariantCulture, $"Coverage lines {coverage.LineRate * 100:0.#}% ({coverage.CoveredLines}/{coverage.TotalLines}), branches {(coverage.BranchRate is { } b ? $"{b * 100:0.#}%" : "n/a")} ({coverage.CoveredBranches}/{coverage.TotalBranches})")
+            : $"Coverage not available: {result.CoverageProblem}");
+
         if (result.OutputFile is { } file)
         {
-            text.AppendLine($"Output   {Path.GetRelativePath(currentDirectory, file).Replace('\\', '/')} ({result.AcceptedTests} tests, all passing)");
+            text.AppendLine($"Output   {Relative(currentDirectory, file)} ({result.AcceptedTests} tests, all passing)");
         }
         else
         {
             text.AppendLine($"Output   none: {result.Problem}");
         }
+
+        text.AppendLine($"Report   {string.Join(", ", reports.Select(r => Relative(currentDirectory, r)))}");
 
         if (result.SandboxDirectory is { } sandbox)
         {
@@ -70,4 +77,7 @@ internal static class TextGenerateWriter
 
         return text.ToString();
     }
+
+    private static string Relative(string currentDirectory, string path) =>
+        Path.GetRelativePath(currentDirectory, path).Replace('\\', '/');
 }

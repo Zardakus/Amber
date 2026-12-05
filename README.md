@@ -4,7 +4,7 @@
 
 Amber is a .NET CLI that generates **characterization tests** (xUnit) for legacy C# code with an LLM. It never modifies the code it analyzes. When a generated test fails, Amber adjusts the assertion to the observed behavior, never the production code. It only delivers tests that compile, pass deterministically and assert something real.
 
-> **Status: early development (milestone M2).** `amber analyze` classifies a class's methods without calling an LLM. `amber generate` asks the LLM for tests, then compiles, runs and fixes them in an isolated sandbox until they pass. The fix always goes to the assertion, never to the code. The Markdown/JSON report and the triviality gate come in M3. See the [product requirements](docs/PRD.md) for the full plan.
+> **Status: early development (milestone M3).** `amber analyze` classifies a class's methods without calling an LLM. `amber generate` asks the LLM for tests, then compiles, runs and fixes them in an isolated sandbox until they pass. The fix always goes to the assertion, never to the code. Trivial tests are rejected, and every run writes a Markdown and a JSON report with coverage. Packaging as a `dotnet tool` comes in M4. See the [product requirements](docs/PRD.md) for the full plan.
 
 Requires the .NET 10 SDK.
 
@@ -64,6 +64,23 @@ A characterization test records what the code does *today*, so when a test disag
 
 Limits: `--max-fix-rounds` (LLM fix requests per batch, default 3), `--max-tokens` (budget for the run, default 200,000; when it runs out, no new batch or fix starts, and what already passed is still delivered), `--runs` (how many times a test must pass, in separate processes, default 3).
 
+### Tests that assert nothing are rejected
+
+A test that passes without characterizing anything is worse than no test. Before any build, and again after the fix loop, each test goes through six syntax checks. A test is rejected if it has no `// Act`/`// Assert` markers, has no assertion, has only constant assertions (`Assert.True(true)`, `Assert.Equal(x, x)`), only checks null or type, never reads what the Act produced, or repeats another test's Arrange and Act. The report names the rule.
+
+### The report
+
+Next to `<Class>Tests.cs`, every run writes `<Class>Tests.report.md` and `<Class>Tests.report.json`, even when nothing was delivered. Example from the sample:
+
+| | |
+|---|---|
+| Methods | 4 (1 testable, 3 not testable without refactoring) |
+| Tests | 6 generated, **6 delivered** |
+| Coverage | lines 44% (11/25), branches 66.7% (4/6) |
+| Tokens | 886 in, 860 out (1,746 of 200,000 budget) |
+
+The report also lists why each untestable method is untestable (`clock: DateTime.Today at Ponto/ControlePonto.cs:43 (via ObterHoje)`), what happened to every rejected or quarantined test, and the coverage of each method. Coverage is measured with [coverlet](https://github.com/coverlet-coverage/coverlet), installed on first use; `--no-coverage` skips it.
+
 ### Recording and replaying LLM calls
 
 `AMBER_LLM_MODE` switches how the model is reached, and `AMBER_RECORDINGS_DIR` says where replies are kept:
@@ -83,8 +100,9 @@ A recording is keyed by a hash of the exact request. Changing a prompt changes t
 | `src/Amber.Cli` | Command-line entry point (`amber`) |
 | `src/Amber.Analysis` | Roslyn/MSBuild loading, dependency classification, prompt context |
 | `src/Amber.Generation` | Prompts, `IChatClient` setup (Microsoft.Extensions.AI: Gemini/Ollama via the OpenAI-compatible adapter, Anthropic SDK), record/replay, reply parsing |
-| `src/Amber.Verification` | Sandbox project, build and test runs, pruning and merging test files |
+| `src/Amber.Verification` | Sandbox project, build and test runs, assertion fixer, Arrange/Act guard, triviality gate, coverage |
 | `src/Amber.Core` | The generate pipeline |
+| `src/Amber.Reporting` | Markdown and JSON reports |
 | `tests/` | Unit tests, integration tests over the sample, and end-to-end pipeline tests |
 | `samples/LegacyPayroll` | Fictional legacy payroll code used as the demo and test fixture ([case catalog](samples/LegacyPayroll/README.md)) |
 | `docs/PRD.md` | Product requirements |

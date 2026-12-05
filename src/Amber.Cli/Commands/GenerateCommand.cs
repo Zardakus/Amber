@@ -4,6 +4,7 @@ using Amber.Cli.Output;
 using Amber.Core;
 using Amber.Generation;
 using Amber.Generation.Recording;
+using Amber.Reporting;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
 
@@ -81,10 +82,14 @@ internal static class GenerateCommand
             Description = "How many times a test must pass, in separate processes (the last under a different culture) before it is delivered.",
             DefaultValueFactory = _ => 3,
         };
+        var noCoverage = new Option<bool>("--no-coverage")
+        {
+            Description = "Skip measuring the delivered tests' coverage with coverlet (installed on first use).",
+        };
 
         var command = new Command("generate", "Generate characterization tests for a class with an LLM. Only tests that compile and pass are delivered.")
         {
-            project, className, method, output, provider, model, effort, baseUrl, batchSize, maxFixRounds, maxTokens, runs, rules, keepSandbox,
+            project, className, method, output, provider, model, effort, baseUrl, batchSize, maxFixRounds, maxTokens, runs, noCoverage, rules, keepSandbox,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
@@ -107,7 +112,8 @@ internal static class GenerateCommand
                     parseResult.GetValue(keepSandbox),
                     Math.Max(0, parseResult.GetValue(maxFixRounds)),
                     Math.Max(1, parseResult.GetValue(maxTokens)),
-                    Math.Max(1, parseResult.GetValue(runs)));
+                    Math.Max(1, parseResult.GetValue(runs)),
+                    Coverage: !parseResult.GetValue(noCoverage));
 
                 var (mode, recordings) = ReadLlmMode();
                 using var chat = ChatClientFactory.Create(settings, mode, recordings, Secrets());
@@ -117,7 +123,9 @@ internal static class GenerateCommand
                 }
 
                 var result = await new GenerationPipeline(chat, new SynchronousProgress(Console.Error)).RunAsync(request, cancellationToken).ConfigureAwait(false);
-                await Console.Out.WriteAsync(TextGenerateWriter.Write(result, Environment.CurrentDirectory)).ConfigureAwait(false);
+                var report = RunReport.From(request, result, DateTimeOffset.UtcNow);
+                var (markdown, json) = await ReportFiles.WriteAsync(report, request.OutputDirectory, cancellationToken).ConfigureAwait(false);
+                await Console.Out.WriteAsync(TextGenerateWriter.Write(result, Environment.CurrentDirectory, [markdown, json])).ConfigureAwait(false);
                 return result.OutputFile is null ? ExitCodes.NoTestsDelivered : ExitCodes.Success;
             }
             catch (Exception ex) when (ex is AmberAnalysisException or AmberGenerationException or AmberVerificationException)

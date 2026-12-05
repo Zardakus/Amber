@@ -1,5 +1,6 @@
 using Amber.Analysis;
 using Amber.Generation;
+using Amber.Verification.Coverage;
 
 namespace Amber.Core;
 
@@ -8,6 +9,7 @@ namespace Amber.Core;
 /// <param name="MaxTokens">Token budget for the whole run (input + output). When reached, no new batch or fix is started.</param>
 /// <param name="Runs">How many times a passing test must pass in total (separate processes, the last under a different culture).</param>
 /// <param name="KeepSandbox">Leave the sandbox directory on disk, for debugging.</param>
+/// <param name="Coverage">Measure line and branch coverage of the class by the delivered tests (coverlet, informational).</param>
 public sealed record GenerateRequest(
     string ProjectPath,
     string ClassName,
@@ -19,13 +21,33 @@ public sealed record GenerateRequest(
     bool KeepSandbox = false,
     int MaxFixRounds = 3,
     long MaxTokens = 200_000,
-    int Runs = 3);
+    int Runs = 3,
+    bool Coverage = true);
+
+public enum RejectionKind
+{
+    /// <summary>Asserts nothing worth keeping (see the triviality gate's rules).</summary>
+    Trivial,
+
+    /// <summary>Still failing or not compiling when the fix rounds or iterations ran out.</summary>
+    DidNotConverge,
+
+    /// <summary>Still failing when the token budget ran out.</summary>
+    BudgetReached,
+
+    /// <summary>Passed, then failed on a rerun (another process or another culture).</summary>
+    Quarantined,
+
+    /// <summary>Skipped or not run by the test runner.</summary>
+    NotRun,
+}
 
 /// <summary>A generated test that was not delivered, and why.</summary>
-public sealed record RejectedTest(string Name, string Reason);
+public sealed record RejectedTest(string Name, string Reason, RejectionKind Kind = RejectionKind.DidNotConverge);
 
 /// <param name="Generated">Tests in the model's first reply.</param>
 /// <param name="Passed">Tests delivered from this batch.</param>
+/// <param name="Delivered">The names of the delivered tests.</param>
 /// <param name="FixRounds">LLM fix requests made for this batch.</param>
 /// <param name="FixedWithoutLlm">Assertions corrected deterministically from the observed value.</param>
 /// <param name="FixedByLlm">Delivered tests that needed an LLM fix first.</param>
@@ -37,6 +59,7 @@ public sealed record BatchOutcome(
     IReadOnlyList<string> Methods,
     int Generated,
     int Passed,
+    IReadOnlyList<string> Delivered,
     int FixRounds,
     int FixedWithoutLlm,
     int FixedByLlm,
@@ -49,6 +72,8 @@ public sealed record BatchOutcome(
 
 /// <param name="OutputFile">The delivered test file, or null when no test passed.</param>
 /// <param name="BudgetReached">The token budget ran out, so some batches or fixes were not attempted.</param>
+/// <param name="Coverage">Coverage of the class by the delivered tests, when measured.</param>
+/// <param name="CoverageProblem">Why coverage is missing (not requested, no tests, tool unavailable...).</param>
 public sealed record GenerateResult(
     ClassAnalysis Analysis,
     IReadOnlyList<BatchOutcome> Batches,
@@ -56,7 +81,9 @@ public sealed record GenerateResult(
     int AcceptedTests,
     string? Problem,
     string? SandboxDirectory,
-    bool BudgetReached = false)
+    bool BudgetReached = false,
+    ClassCoverage? Coverage = null,
+    string? CoverageProblem = null)
 {
     public long InputTokens => Batches.Sum(b => b.InputTokens);
 

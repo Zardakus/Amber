@@ -7,12 +7,14 @@
     <Project Path="src/Amber.Cli/Amber.Cli.csproj" />
     <Project Path="src/Amber.Core/Amber.Core.csproj" />
     <Project Path="src/Amber.Generation/Amber.Generation.csproj" />
+    <Project Path="src/Amber.Reporting/Amber.Reporting.csproj" />
     <Project Path="src/Amber.Verification/Amber.Verification.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Amber.Analysis.Tests/Amber.Analysis.Tests.csproj" />
     <Project Path="tests/Amber.E2E.Tests/Amber.E2E.Tests.csproj" />
     <Project Path="tests/Amber.Generation.Tests/Amber.Generation.Tests.csproj" />
+    <Project Path="tests/Amber.Reporting.Tests/Amber.Reporting.Tests.csproj" />
     <Project Path="tests/Amber.Verification.Tests/Amber.Verification.Tests.csproj" />
   </Folder>
 </Solution>

@@ -20,9 +20,15 @@ internal sealed class TargetBuildLock : IDisposable
         _handle = handle;
     }
 
-    public static async Task<TargetBuildLock> AcquireAsync(string targetProjectPath, CancellationToken cancellationToken)
+    public static Task<TargetBuildLock> AcquireAsync(string targetProjectPath, CancellationToken cancellationToken) =>
+        AcquirePathAsync(LockPath(targetProjectPath), cancellationToken);
+
+    /// <summary>A lock for any shared resource in the temp folder, such as the tool installation.</summary>
+    public static Task<TargetBuildLock> AcquireNamedAsync(string name, CancellationToken cancellationToken) =>
+        AcquirePathAsync(Path.Combine(Path.GetTempPath(), "amber", "locks", $"{name}.lock"), cancellationToken);
+
+    private static async Task<TargetBuildLock> AcquirePathAsync(string path, CancellationToken cancellationToken)
     {
-        var path = LockPath(targetProjectPath);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         while (true)
         {

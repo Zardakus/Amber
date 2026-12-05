@@ -2,6 +2,7 @@ using System.Globalization;
 using Amber.Analysis;
 using Amber.Generation;
 using Amber.Verification;
+using Amber.Verification.Coverage;
 using Microsoft.Extensions.AI;
 
 namespace Amber.Core;
@@ -53,7 +54,26 @@ public sealed class GenerationPipeline(IChatClient chat, IProgress<string>? prog
 
         // Partial results are still delivered when the budget ran out: the report says what was skipped.
         var (outputFile, accepted, problem) = await DeliverAsync(target, sandbox, kept, request.OutputDirectory, cancellationToken).ConfigureAwait(false);
-        return new GenerateResult(target.Result, outcomes, outputFile, accepted, problem, request.KeepSandbox ? sandbox.Directory : null, budgetReached);
+
+        CoverageOutcome coverage = new(null, "not measured (--no-coverage)");
+        if (outputFile is null)
+        {
+            coverage = new(null, "no tests were delivered");
+        }
+        else if (request.Coverage)
+        {
+            Report("Measuring coverage of the delivered tests (coverlet)...");
+            coverage = await CoverageCollector.CollectAsync(
+                sandbox,
+                project.Compilation.AssemblyName!,
+                target.Result.ClassName,
+                $"{PromptBuilder.TestNamespace(target)}.{PromptBuilder.TestClassName(target)}",
+                cancellationToken).ConfigureAwait(false);
+        }
+
+        return new GenerateResult(
+            target.Result, outcomes, outputFile, accepted, problem, request.KeepSandbox ? sandbox.Directory : null,
+            budgetReached, coverage.Coverage, coverage.Problem);
     }
 
     /// <summary>Merges the passing tests of every batch into one file, verifies it once more, and writes it to the output.</summary>

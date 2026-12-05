@@ -35,6 +35,9 @@ public sealed class Sandbox : IDisposable
 
     private string TestsDirectory => Path.Combine(Directory, "Tests");
 
+    /// <summary>The built test executable (an xUnit v3 test project runs as a program).</summary>
+    public string TestAssemblyPath => Path.Combine(Directory, "bin", $"{ProjectName}.dll");
+
     /// <param name="targetProjectPath">Absolute path of the project under test.</param>
     /// <param name="targetFramework">The sandbox uses the same TFM as the target.</param>
     /// <param name="keep">Leave the directory on disk after the run (for debugging).</param>
@@ -101,7 +104,7 @@ public sealed class Sandbox : IDisposable
         var cultureName = (culture ?? CultureInfo.CurrentCulture).Name;
         List<string> arguments =
         [
-            Path.Combine(Directory, "bin", $"{ProjectName}.dll"),
+            TestAssemblyPath,
             "-noLogo", "-noColor", "-result-xml", resultsPath,
             "-culture", cultureName.Length == 0 ? "invariant" : cultureName,
         ];
