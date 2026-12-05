@@ -54,4 +54,22 @@ public class ReplayPipelineTests
         var registrar = Assert.Single(result.Coverage.Methods, m => m.Method.StartsWith("RegistrarEntrada(", StringComparison.Ordinal));
         Assert.Equal(0, registrar.CoveredLines); // not testable: it reads the clock, so no test calls it
     }
+
+    [Fact]
+    public async Task Mutation_FindsBehaviorTheDeliveredTestsDoNotPinDown()
+    {
+        using var output = new TempDirectory();
+        var settings = new LlmSettings();
+        using var replay = new ReplayChatClient(settings, Repository.Recordings);
+
+        var result = await new GenerationPipeline(replay).RunAsync(
+            new GenerateRequest(Repository.LegacyPayroll, "LegacyPayroll.Ferias.ServicoFerias", output.Path, settings, Coverage: false, Mutation: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.True(result.Mutation is not null, $"Mutation score missing: {result.MutationProblem}");
+        Assert.InRange(result.Mutation.Detected, 1, result.Mutation.Valid - 1);
+
+        // The recorded tests cover every line, yet none sits on the boundary of the first absence bracket.
+        Assert.Contains(result.Mutation.Survivors, s => s.Original == "faltas <= 14" && s.Replacement == "faltas < 14");
+    }
 }

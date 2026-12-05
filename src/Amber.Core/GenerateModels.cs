@@ -1,6 +1,7 @@
 using Amber.Analysis;
 using Amber.Generation;
 using Amber.Verification.Coverage;
+using Amber.Verification.Mutation;
 
 namespace Amber.Core;
 
@@ -10,6 +11,7 @@ namespace Amber.Core;
 /// <param name="Runs">How many times a passing test must pass in total (separate processes, the last under a different culture).</param>
 /// <param name="KeepSandbox">Leave the sandbox directory on disk, for debugging.</param>
 /// <param name="Coverage">Measure line and branch coverage of the class by the delivered tests (coverlet, informational).</param>
+/// <param name="Mutation">Run mutation testing on the class with the delivered tests (Stryker.NET, slow, informational).</param>
 public sealed record GenerateRequest(
     string ProjectPath,
     string ClassName,
@@ -22,7 +24,8 @@ public sealed record GenerateRequest(
     int MaxFixRounds = 3,
     long MaxTokens = 200_000,
     int Runs = 3,
-    bool Coverage = true);
+    bool Coverage = true,
+    bool Mutation = false);
 
 public enum RejectionKind
 {
@@ -74,6 +77,8 @@ public sealed record BatchOutcome(
 /// <param name="BudgetReached">The token budget ran out, so some batches or fixes were not attempted.</param>
 /// <param name="Coverage">Coverage of the class by the delivered tests, when measured.</param>
 /// <param name="CoverageProblem">Why coverage is missing (not requested, no tests, tool unavailable...).</param>
+/// <param name="Mutation">The mutation score of the class with the delivered tests, when measured.</param>
+/// <param name="MutationProblem">Why the mutation score is missing.</param>
 public sealed record GenerateResult(
     ClassAnalysis Analysis,
     IReadOnlyList<BatchOutcome> Batches,
@@ -83,7 +88,9 @@ public sealed record GenerateResult(
     string? SandboxDirectory,
     bool BudgetReached = false,
     ClassCoverage? Coverage = null,
-    string? CoverageProblem = null)
+    string? CoverageProblem = null,
+    MutationScore? Mutation = null,
+    string? MutationProblem = null)
 {
     public long InputTokens => Batches.Sum(b => b.InputTokens);
 

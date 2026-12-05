@@ -15,6 +15,10 @@ public static class JsonReportWriter
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
-    public static string Write(RunReport report) =>
-        JsonSerializer.Serialize(report, s_options).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+    public static string Write(RunReport report) => Serialize(report);
+
+    public static string Write(EvaluationReport evaluation) => Serialize(evaluation);
+
+    private static string Serialize<T>(T value) =>
+        JsonSerializer.Serialize(value, s_options).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
 }

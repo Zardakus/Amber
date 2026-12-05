@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Runs the generate pipeline over the whole LegacyPayroll catalog and writes the README's metrics table.
+       Not shipped: it's how the project measures itself. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Amber.Evaluation</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Amber.Core\Amber.Core.csproj" />
+    <ProjectReference Include="..\..\src\Amber.Reporting\Amber.Reporting.csproj" />
+  </ItemGroup>
+
+</Project>

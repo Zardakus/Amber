@@ -6,10 +6,30 @@
     <AssemblyName>amber</AssemblyName>
   </PropertyGroup>
 
+  <!-- Packed as a .NET global tool: dotnet tool install -g Zardakus.Amber. The release workflow sets Version from the tag. -->
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>amber</ToolCommandName>
+    <PackageId>Zardakus.Amber</PackageId>
+    <Version>0.1.0-dev</Version>
+    <Title>Amber</Title>
+    <Description>Generates characterization tests (xUnit) for legacy C# code with an LLM. Only tests that compile, pass deterministically and assert something real are delivered, and the code under test is never modified.</Description>
+    <PackageTags>characterization-tests;legacy-code;testing;xunit;roslyn;llm;dotnet-tool</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/Zardakus/Amber</PackageProjectUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- Roslyn's localized messages are not shown to the user: English only keeps the package smaller. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- nuget.org can't follow the repository README's relative links: the package gets its own. -->
+    <None Include="PACKAGE.md" Pack="true" PackagePath="README.md" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="System.CommandLine" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
   </ItemGroup>
 
   <ItemGroup>

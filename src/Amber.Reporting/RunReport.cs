@@ -1,5 +1,6 @@
 using Amber.Analysis;
 using Amber.Core;
+using Amber.Verification.Mutation;
 
 namespace Amber.Reporting;
 
@@ -20,7 +21,9 @@ public sealed record RunReport(
     IReadOnlyList<MethodAnalysis> Methods,
     IReadOnlyList<BatchOutcome> Batches,
     CoverageReport? Coverage,
-    string? CoverageProblem)
+    string? CoverageProblem,
+    MutationReport? Mutation,
+    string? MutationProblem)
 {
     public const int CurrentSchemaVersion = 1;
 
@@ -52,13 +55,21 @@ public sealed record RunReport(
             request.BatchSize,
             request.MaxFixRounds,
             request.MaxTokens,
-            request.Runs);
+            request.Runs,
+            request.Coverage,
+            request.Mutation);
 
         var coverage = result.Coverage is { } c
             ? new CoverageReport(
                 new Ratio(c.CoveredLines, c.TotalLines),
                 new Ratio(c.CoveredBranches, c.TotalBranches),
                 c.Methods.Select(m => new MethodCoverageReport(m.Method, new Ratio(m.CoveredLines, m.TotalLines), new Ratio(m.CoveredBranches, m.TotalBranches))).ToList())
+            : null;
+
+        var mutation = result.Mutation is { } m
+            ? new MutationReport(
+                m.Detected, m.Valid, m.Score is { } score ? Math.Round(score, 4) : null,
+                m.Killed, m.Timeout, m.Survived, m.NoCoverage, m.CompileErrors, m.Survivors)
             : null;
 
         return new RunReport(
@@ -74,11 +85,14 @@ public sealed record RunReport(
             result.Analysis.Methods,
             result.Batches,
             coverage,
-            result.CoverageProblem);
+            result.CoverageProblem,
+            mutation,
+            result.MutationProblem);
     }
 }
 
-public sealed record RunSettings(string Provider, string Model, string? Effort, int BatchSize, int MaxFixRounds, long MaxTokens, int Runs);
+public sealed record RunSettings(
+    string Provider, string Model, string? Effort, int BatchSize, int MaxFixRounds, long MaxTokens, int Runs, bool Coverage, bool Mutation);
 
 public sealed record RunSummary(
     int Methods,
@@ -108,3 +122,15 @@ public sealed record Ratio(int Covered, int Total)
 public sealed record CoverageReport(Ratio Lines, Ratio Branches, IReadOnlyList<MethodCoverageReport> Methods);
 
 public sealed record MethodCoverageReport(string Method, Ratio Lines, Ratio Branches);
+
+/// <summary>Stryker.NET's result: <see cref="Score"/> is detected (killed or timed out) over valid mutants.</summary>
+public sealed record MutationReport(
+    int Detected,
+    int Valid,
+    double? Score,
+    int Killed,
+    int Timeout,
+    int Survived,
+    int NoCoverage,
+    int CompileErrors,
+    IReadOnlyList<SurvivingMutant> Survivors);

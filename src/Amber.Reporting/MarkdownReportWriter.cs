@@ -40,6 +40,13 @@ public static class MarkdownReportWriter
         Row(md, "Coverage", report.Coverage is { } c
             ? $"lines {Percent(c.Lines)}, branches {Percent(c.Branches)}"
             : $"not available: {report.CoverageProblem}");
+        if (report.Mutation is not null || report.Settings.Mutation)
+        {
+            Row(md, "Mutation score", report.Mutation is { } m
+                ? $"{MutationScore(m)} ({m.Detected} of {m.Valid} mutants detected)"
+                : $"not available: {report.MutationProblem}");
+        }
+
         Row(md, "Tokens", string.Create(s_invariant, $"{s.InputTokens:N0} in, {s.OutputTokens:N0} out ({s.TotalTokens:N0} of {report.Settings.MaxTokens:N0} budget)")
             + (s.BudgetReached ? " **budget reached**" : string.Empty));
         md.Append('\n');
@@ -47,6 +54,7 @@ public static class MarkdownReportWriter
         WriteMethods(md, report.Methods);
         WriteBatches(md, report.Batches);
         WriteCoverage(md, report.Coverage);
+        WriteMutation(md, report.Mutation);
         return md.ToString();
     }
 
@@ -121,6 +129,40 @@ public static class MarkdownReportWriter
 
         md.Append('\n');
     }
+
+    private static void WriteMutation(StringBuilder md, MutationReport? mutation)
+    {
+        if (mutation is null)
+        {
+            return;
+        }
+
+        md.Append("## Mutation testing\n\n");
+        md.Append(string.Create(s_invariant,
+            $"Stryker.NET changed the class's code in {mutation.Valid} ways that compile. The delivered tests detected {mutation.Detected} ({mutation.Killed} failed, {mutation.Timeout} timed out). Informational: it does not gate anything.\n\n"));
+        if (mutation.Survivors.Count == 0)
+        {
+            return;
+        }
+
+        md.Append("Changes no test noticed, that is, behavior the tests don't pin down:\n\n");
+        md.Append("| Line | Mutation | Original | Replaced by | Tested |\n|---|---|---|---|---|\n");
+        foreach (var survivor in mutation.Survivors)
+        {
+            md.Append("| ").Append(survivor.Line.ToString(s_invariant)).Append(" | ").Append(Escape(survivor.Mutator))
+                .Append(" | ").Append(Code(survivor.Original)).Append(" | ").Append(Code(survivor.Replacement))
+                .Append(" | ").Append(survivor.Covered ? "yes" : "no test runs it").Append(" |\n");
+        }
+
+        md.Append('\n');
+    }
+
+    private static string MutationScore(MutationReport mutation) =>
+        mutation.Score is { } score ? string.Create(s_invariant, $"{score * 100:0.#}%") : "n/a";
+
+    /// <summary>Inline code in a table cell; backticks inside the code would end it early.</summary>
+    private static string Code(string code) =>
+        code.Length == 0 ? string.Empty : "`" + Escape(code.Replace('`', '\'')) + "`";
 
     private static string RejectedSummary(RunSummary s)
     {

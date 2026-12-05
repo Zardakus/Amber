@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/eval/">
+    <Project Path="eval/Amber.Evaluation/Amber.Evaluation.csproj" />
+  </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/LegacyPayroll/LegacyPayroll.csproj" />
   </Folder>
