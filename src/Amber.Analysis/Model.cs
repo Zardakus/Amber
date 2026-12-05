@@ -1,0 +1,73 @@
+namespace Amber.Analysis;
+
+/// <summary>A position in the analyzed source code. <see cref="FilePath"/> is relative to the target project directory.</summary>
+public sealed record SourceLocation(string FilePath, int Line)
+{
+    public override string ToString() => $"{FilePath}:{Line}";
+}
+
+public enum MethodCategory
+{
+    /// <summary>No problematic dependency was found; injected interfaces can be mocked.</summary>
+    Testable,
+
+    /// <summary>Calls something that cannot be controlled without refactoring the production code.</summary>
+    NotTestable,
+}
+
+/// <summary>A problematic dependency reached from a method, directly or through a chain of calls.</summary>
+/// <param name="RuleId">The id of the rule that matched, for example <c>clock</c>.</param>
+/// <param name="Description">What the rule means, for example "Reads the system clock".</param>
+/// <param name="Symbol">The member or type that matched, for example <c>DateTime.Now</c>.</param>
+/// <param name="Location">Where the match happens.</param>
+/// <param name="Via">The calls between the analyzed method and the match; empty when the method uses it directly.</param>
+public sealed record DependencyFinding(
+    string RuleId,
+    string Description,
+    string Symbol,
+    SourceLocation? Location,
+    IReadOnlyList<string> Via);
+
+public enum DependencyKind
+{
+    Interface,
+    AbstractClass,
+    ConcreteClass,
+    Delegate,
+    Value,
+}
+
+/// <summary>A parameter of one of the target class's public constructors.</summary>
+public sealed record ConstructorDependency(string ParameterName, string TypeName, DependencyKind Kind)
+{
+    /// <summary>True when a test can replace the dependency with an NSubstitute substitute.</summary>
+    public bool IsMockable => Kind is DependencyKind.Interface or DependencyKind.AbstractClass;
+}
+
+public sealed record MethodAnalysis(
+    string Name,
+    string Signature,
+    bool IsStatic,
+    MethodCategory Category,
+    IReadOnlyList<DependencyFinding> Findings);
+
+/// <summary>The shape of a type the LLM needs to construct or mock, rendered as C#-like text without bodies.</summary>
+public sealed record TypeSurface(string FullName, string Kind, string Source);
+
+/// <summary>Everything the prompt needs about the target class for a batch of methods.</summary>
+/// <param name="ClassSource">The class with full bodies for the batch's methods and signatures only for the rest.</param>
+/// <param name="ReferencedTypes">The construction surface of source types the batch's methods use, one level deep.</param>
+public sealed record GenerationContext(
+    IReadOnlyList<string> MethodNames,
+    string ClassSource,
+    IReadOnlyList<TypeSurface> ReferencedTypes);
+
+public sealed record ClassAnalysis(
+    string ProjectPath,
+    string TargetFramework,
+    string ClassName,
+    bool IsStaticClass,
+    IReadOnlyList<ConstructorDependency> ConstructorDependencies,
+    IReadOnlyList<DependencyFinding> ConstructionFindings,
+    IReadOnlyList<MethodAnalysis> Methods,
+    GenerationContext? Context);

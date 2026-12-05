@@ -1,0 +1,10 @@
+<Project>
+  <!-- Intentionally does NOT import the repository's Directory.Build.props.
+       The sample imitates legacy code: nullable off, no implicit usings, no warnings-as-errors. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
