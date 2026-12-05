@@ -2,6 +2,7 @@ using System.ClientModel;
 using Amber.Generation.Recording;
 using Anthropic;
 using Microsoft.Extensions.AI;
+using Microsoft.Extensions.Configuration;
 using OpenAI;
 
 namespace Amber.Generation;
@@ -11,6 +12,32 @@ public static class ChatClientFactory
 {
     /// <summary>The user-secrets id Amber reads, so keys can stay out of the environment.</summary>
     public const string UserSecretsId = "amber-cli";
+
+    /// <summary>Where recorded replies are kept in record and replay modes (default: <c>./recordings</c>).</summary>
+    public const string RecordingsVariable = "AMBER_RECORDINGS_DIR";
+
+    /// <summary>
+    /// The chat client the environment asks for: the mode from <c>AMBER_LLM_MODE</c>, recordings from
+    /// <c>AMBER_RECORDINGS_DIR</c>, and API keys from environment variables first, then user-secrets.
+    /// </summary>
+    public static (IChatClient Client, LlmMode Mode, string Recordings) CreateFromEnvironment(LlmSettings settings)
+    {
+        var raw = Environment.GetEnvironmentVariable(ReplayChatClient.ModeVariable);
+        var mode = raw?.ToLowerInvariant() switch
+        {
+            null or "" or "live" => LlmMode.Live,
+            "record" => LlmMode.Record,
+            "replay" => LlmMode.Replay,
+            _ => throw new AmberGenerationException($"{ReplayChatClient.ModeVariable} must be live, record or replay (got '{raw}')."),
+        };
+        var recordings = Path.GetFullPath(Environment.GetEnvironmentVariable(RecordingsVariable) is { Length: > 0 } dir ? dir : "recordings");
+
+        var configuration = new ConfigurationBuilder()
+            .AddUserSecrets(UserSecretsId)
+            .AddEnvironmentVariables()
+            .Build();
+        return (Create(settings, mode, recordings, key => configuration[key]), mode, recordings);
+    }
 
     /// <param name="settings">Provider and model.</param>
     /// <param name="mode">Live, record (live and save replies) or replay (saved replies only, no key needed).</param>

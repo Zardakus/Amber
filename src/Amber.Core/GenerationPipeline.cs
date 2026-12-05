@@ -3,6 +3,7 @@ using Amber.Analysis;
 using Amber.Generation;
 using Amber.Verification;
 using Amber.Verification.Coverage;
+using Amber.Verification.Mutation;
 using Microsoft.Extensions.AI;
 
 namespace Amber.Core;
@@ -71,9 +72,23 @@ public sealed class GenerationPipeline(IChatClient chat, IProgress<string>? prog
                 cancellationToken).ConfigureAwait(false);
         }
 
+        // Last: Stryker leaves a mutated copy of the target assembly in the sandbox's output.
+        // Opt-in, so there is no problem to report when it wasn't asked for.
+        MutationOutcome mutation = new(null, null);
+        if (request.Mutation && outputFile is null)
+        {
+            mutation = new(null, "no tests were delivered");
+        }
+        else if (request.Mutation)
+        {
+            Report("Running mutation testing on the delivered tests (Stryker.NET)...");
+            mutation = await MutationRunner.RunAsync(
+                sandbox, project.ProjectPath, project.TargetFramework, target.Declarations, cancellationToken).ConfigureAwait(false);
+        }
+
         return new GenerateResult(
             target.Result, outcomes, outputFile, accepted, problem, request.KeepSandbox ? sandbox.Directory : null,
-            budgetReached, coverage.Coverage, coverage.Problem);
+            budgetReached, coverage.Coverage, coverage.Problem, mutation.Score, mutation.Problem);
     }
 
     /// <summary>Merges the passing tests of every batch into one file, verifies it once more, and writes it to the output.</summary>

@@ -6,6 +6,9 @@ public sealed record SourceLocation(string FilePath, int Line)
     public override string ToString() => $"{FilePath}:{Line}";
 }
 
+/// <summary>A range of characters in a source file. Unlike <see cref="SourceLocation"/>, <see cref="FilePath"/> is absolute.</summary>
+public sealed record SourceSpan(string FilePath, int Start, int End);
+
 public enum MethodCategory
 {
     /// <summary>No problematic dependency was found; injected interfaces can be mocked.</summary>

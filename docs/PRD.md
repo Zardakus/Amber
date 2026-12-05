@@ -28,7 +28,7 @@ Secondary goals: a strong public C# portfolio repository (clean code, tests, CI,
 
 v1 is **done** when:
 
-1. `dotnet tool install -g <package-id>`, followed by `amber generate` on `samples/LegacyPayroll`, produces a test file whose tests compile and pass, plus a report that classifies every public method of the class into the categories in section 6.2.
+1. `dotnet tool install -g Zardakus.Amber`, followed by `amber generate` on `samples/LegacyPayroll`, produces a test file whose tests compile and pass, plus a report that classifies every public method of the class into the categories in section 6.2.
 2. CI is green, including an end-to-end run of the full pipeline using recorded LLM responses (no API key).
 3. The README shows a demo and a table of metrics from a live evaluation run: tests accepted, convergence rate, fixes made without the LLM, tokens used, and optionally the mutation score.
 
@@ -145,7 +145,7 @@ The reports are named after the test class so several classes can share one `--o
 - fixes made without the LLM, LLM fix rounds, tests the LLM fixed, fixes the guard refused;
 - tokens in and out per batch and in total, against the budget (no money: the project runs at zero cost, see 6.8);
 - line and branch coverage of the class and of each method;
-- the mutation score when `--mutation` is used (M4).
+- with `--mutation`, the mutation score and every mutant the tests did not detect (line, mutator, original code and replacement), which points at behavior the tests don't pin down.
 
 The user copies the test file into their own test project.
 
@@ -161,7 +161,7 @@ The user copies the test file into their own test project.
 
    Format checks such as `Assert.Matches("^2020-[0-9]{5}$", result)` read the result and are kept: for code that is partly non-deterministic, they are the most a test can pin down.
 2. **Coverage (coverlet), informational.** After delivery, the delivered tests run once more under `coverlet.console`, which instruments the sandbox's copy of the target assembly (never the user's build output). The tool is installed on first use into `<temp>/amber/tools` (`--no-coverage` skips it), and runs with `DOTNET_ROLL_FORWARD=Major` so a machine with only the .NET 10 runtime can use it. Line and branch coverage are reported for the class and per method, with lambdas folded into their method. A coverage failure is reported, never fatal.
-3. **Mutation testing (Stryker.NET), opt-in** via `--mutation`. It runs once after the loop and the score is reported only. It can be cut to v1.1 if the schedule slips.
+3. **Mutation testing (Stryker.NET), opt-in** via `--mutation`. It runs once, last (Stryker leaves a mutated copy of the target assembly in the sandbox), and the score is reported only. Stryker.NET 5.2.0 is installed on first use like coverlet, and runs in the sandbox with its Microsoft.Testing.Platform runner (`--test-runner mtp`, needed for xUnit v3). Only the target class is mutated: each of its declarations is passed as a character span (`--mutate "**/File.cs{start..end}"`). The target framework is passed explicitly, because Stryker's project analysis can't read a TFM set in a `Directory.Build.props` (it then falls back to the .NET Framework MSBuild and fails). Stryker compiles the mutants in memory and swaps the assembly in the sandbox's output only: the user's source is never changed. The score is detected (killed or timed out) over valid mutants (detected, survived, not covered); compile errors and ignored mutants don't count.
 
 ### 6.7 Limits and cost
 
@@ -200,9 +200,9 @@ The user copies the test file into their own test project.
    - Recordings are keyed by a **hash of the normalized request**. Any prompt change invalidates them on purpose.
    - Record mode (`AMBER_LLM_MODE=record`) refreshes them.
    - A missing recording fails the test with a clear message naming the batch and the command to record it.
-3. **Live evaluation, manual:** a GitHub Actions `workflow_dispatch` job (or a local run) against the Gemini free tier, with `GEMINI_API_KEY` stored as a repository secret. It produces the metrics table for the README.
+3. **Live evaluation, manual:** `eval/Amber.Evaluation` runs the generate pipeline on every class of the catalog, with coverage and mutation testing, and writes `evaluation.md`/`evaluation.json`: per class and in total, testable methods, tests generated and delivered, convergence (delivered over non-trivial generated), fixes with and without the LLM, line and branch coverage, mutation score, tokens and time. It reaches the model like the CLI (`AMBER_LLM_MODE`, `AMBER_RECORDINGS_DIR`, `GEMINI_API_KEY`), so the same command replays a recorded run at no cost. The `Evaluate` workflow (`workflow_dispatch`, `GEMINI_API_KEY` as a repository secret) runs it live in record mode, puts the table in the run summary and uploads the results and the recordings as an artifact. The README's table comes from it, replaying the live run recorded in `tests/recordings`, so anyone can reproduce it.
 
-The CI runs on GitHub Actions, on Ubuntu (required) and Windows (see open items). It does build, test and `dotnet format --verify-no-changes`. A release workflow on `v*` tags packs and publishes to NuGet.org with SemVer.
+The CI runs on GitHub Actions, on Ubuntu (required) and Windows (see open items). It does build, test and `dotnet format --verify-no-changes`. The `Release` workflow runs on `v*` tags (SemVer, `v1.2.3` or `v1.2.3-beta.1`): it builds and tests with the tag's version, packs the tool, installs the package and runs it on the sample, publishes to NuGet.org and creates a GitHub release with the package attached. Publishing uses **NuGet Trusted Publishing** (GitHub OIDC exchanged for a one-hour key by `NuGet/login`), so no API key is stored; the repository needs a `NUGET_USER` secret (the nuget.org user name) and a trusted-publishing policy on nuget.org for `release.yml`.
 
 ## 9. Sample legacy project: `samples/LegacyPayroll`
 
@@ -223,7 +223,7 @@ The sample is both the E2E fixture and the README demo.
 ## 10. Distribution
 
 - A **.NET global tool** (`PackAsTool`), command `amber`, published to NuGet.org by the release workflow.
-- The package ID is prefixed (for example `Zardakus.Amber`). Its availability still has to be checked.
+- The package ID is **`Zardakus.Amber`** (free on NuGet.org when checked, 2026-12-05). The package carries its own short README (`src/Amber.Cli/PACKAGE.md`) with absolute links, and only English satellite resources.
 - There is no self-contained or AOT build, because the .NET SDK is required anyway and Roslyn/MSBuild do not trim well.
 
 ## 11. Proposed architecture (indicative)
@@ -234,7 +234,8 @@ src/Amber.Core           pipeline orchestration, batches, budgets, report model
 src/Amber.Analysis       MSBuildWorkspace loading, context extraction, dependency classifier
 src/Amber.Generation     prompt building, IChatClient calls, response parsing
 src/Amber.Verification   sandbox, build/test runner (xUnit XML), Arrange/Act guard, triviality analyzers, scalar fixer
-src/Amber.Reporting      Markdown / JSON report writers, price table
+src/Amber.Reporting      Markdown / JSON report writers, evaluation table
+eval/Amber.Evaluation    the evaluation over the sample catalog (README metrics)
 tests/Amber.*.Tests      unit tests
 tests/Amber.E2E.Tests    replay-based end-to-end tests
 tests/recordings/        recorded LLM responses
@@ -251,13 +252,13 @@ Each milestone is a vertical slice that is runnable and demonstrable on its own.
 | **M1 Happy path** | Prompt, Gemini (free tier) via `IChatClient`, sandbox, build/test, `.cs` output, keeping only passing tests (no fix loop yet); replay client and first E2E test | 1–2 weeks |
 | **M2 The loop** | Compile fixes, deterministic scalar fix, Arrange/Act guard, exception fixes, round and token limits, quarantine for non-determinism | 1–2 weeks |
 | **M3 Quality and report** | Triviality analyzers, Markdown/JSON report with tokens and cost, coverlet coverage | ~1 week |
-| **M4 Publish** | README (demo GIF, live evaluation metrics), `README.pt-BR.md`, NuGet release, `--mutation` with Stryker | ~1 week |
+| **M4 Publish** | README (animated demo, live evaluation metrics), `README.pt-BR.md`, NuGet release, `--mutation` with Stryker | ~1 week |
 
-Stryker is the first item to cut. If time runs out, it moves to **v1.1**.
+Stryker was the first item to cut if time ran out; it made it into M4.
 
 ## 13. Open items (calibration, not scope)
 
-- [ ] Check that the NuGet package ID is available (`Zardakus.Amber` or an alternative).
+- [x] NuGet package ID: `Zardakus.Amber` is free (checked 2026-12-05).
 - [ ] Confirm the default Gemini model after the first recordings (compare `gemini-4-hydrogen` with `gemini-3.8-flash`), and check the free-tier rate limits in AI Studio against a full run.
 - [ ] Calibrate the `--max-tokens` default and the number of repeated runs for non-determinism (start at 3) once M2 runs.
 - [ ] Finalize the initial problematic-API list (section 6.2) in its configuration file.
@@ -267,5 +268,5 @@ Stryker is the first item to cut. If time runs out, it moves to **v1.1**.
 
 ## 14. Roadmap after v1
 
-- v1.1: whatever is cut from M4 (Stryker).
+- v1.1: a price table for paid providers (6.7), and whatever the first users ask for.
 - v2: VB.NET support. Possible later: NUnit/MSTest dialects, whole-project mode, writing into an existing test project, parallel batches.

@@ -6,15 +6,12 @@ using Amber.Generation;
 using Amber.Generation.Recording;
 using Amber.Reporting;
 using Microsoft.Extensions.AI;
-using Microsoft.Extensions.Configuration;
 
 namespace Amber.Cli.Commands;
 
 /// <summary><c>amber generate</c>: generate characterization tests for a class and keep the ones that compile and pass.</summary>
 internal static class GenerateCommand
 {
-    private const string RecordingsVariable = "AMBER_RECORDINGS_DIR";
-
     public static Command Create()
     {
         var project = new Option<FileInfo>("--project", "-p")
@@ -87,9 +84,19 @@ internal static class GenerateCommand
             Description = "Skip measuring the delivered tests' coverage with coverlet (installed on first use).",
         };
 
+        var mutation = new Option<bool>("--mutation")
+        {
+            Description = "Also run mutation testing on the delivered tests with Stryker.NET (slow; installed on first use). The score is reported only.",
+        };
+
+        var dryRun = new Option<bool>("--dry-run")
+        {
+            Description = "Analyze and build the prompts, and estimate their tokens, without calling the LLM (no API key needed). Writes nothing.",
+        };
+
         var command = new Command("generate", "Generate characterization tests for a class with an LLM. Only tests that compile and pass are delivered.")
         {
-            project, className, method, output, provider, model, effort, baseUrl, batchSize, maxFixRounds, maxTokens, runs, noCoverage, rules, keepSandbox,
+            project, className, method, output, provider, model, effort, baseUrl, batchSize, maxFixRounds, maxTokens, runs, noCoverage, mutation, dryRun, rules, keepSandbox,
         };
 
         command.SetAction(async (parseResult, cancellationToken) =>
@@ -113,10 +120,18 @@ internal static class GenerateCommand
                     Math.Max(0, parseResult.GetValue(maxFixRounds)),
                     Math.Max(1, parseResult.GetValue(maxTokens)),
                     Math.Max(1, parseResult.GetValue(runs)),
-                    Coverage: !parseResult.GetValue(noCoverage));
+                    Coverage: !parseResult.GetValue(noCoverage),
+                    Mutation: parseResult.GetValue(mutation));
 
-                var (mode, recordings) = ReadLlmMode();
-                using var chat = ChatClientFactory.Create(settings, mode, recordings, Secrets());
+                if (parseResult.GetValue(dryRun))
+                {
+                    var plan = await DryRun.RunAsync(request, cancellationToken).ConfigureAwait(false);
+                    await Console.Out.WriteAsync(TextGenerateWriter.WriteDryRun(plan, request)).ConfigureAwait(false);
+                    return ExitCodes.Success;
+                }
+
+                var (client, mode, recordings) = ChatClientFactory.CreateFromEnvironment(settings);
+                using var chat = client;
                 if (mode != LlmMode.Live)
                 {
                     await Console.Error.WriteLineAsync($"LLM mode: {mode.ToString().ToLowerInvariant()} ({recordings})").ConfigureAwait(false);
@@ -140,32 +155,6 @@ internal static class GenerateCommand
         });
 
         return command;
-    }
-
-    /// <summary>Secrets come from environment variables first, then from user-secrets (id <c>amber-cli</c>).</summary>
-    private static Func<string, string?> Secrets()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddUserSecrets(ChatClientFactory.UserSecretsId)
-            .AddEnvironmentVariables()
-            .Build();
-        return key => configuration[key];
-    }
-
-    private static (LlmMode Mode, string Recordings) ReadLlmMode()
-    {
-        var raw = Environment.GetEnvironmentVariable(ReplayChatClient.ModeVariable);
-        var mode = raw?.ToLowerInvariant() switch
-        {
-            null or "" or "live" => LlmMode.Live,
-            "record" => LlmMode.Record,
-            "replay" => LlmMode.Replay,
-            _ => throw new AmberGenerationException($"{ReplayChatClient.ModeVariable} must be live, record or replay (got '{raw}')."),
-        };
-        var recordings = Environment.GetEnvironmentVariable(RecordingsVariable) is { Length: > 0 } dir
-            ? Path.GetFullPath(dir)
-            : Path.GetFullPath("recordings");
-        return (mode, recordings);
     }
 
     /// <summary>Writes progress immediately and in order (unlike <see cref="Progress{T}"/>, which posts to the thread pool).</summary>

@@ -3,6 +3,7 @@ using Amber.Analysis;
 using Amber.Core;
 using Amber.Generation;
 using Amber.Verification.Coverage;
+using Amber.Verification.Mutation;
 
 namespace Amber.Reporting.Tests;
 
@@ -79,6 +80,37 @@ public class ReportTests
         Assert.Equal("trivial", root.GetProperty("batches")[0].GetProperty("rejected")[0].GetProperty("kind").GetString());
         Assert.Equal(0.75, root.GetProperty("coverage").GetProperty("lines").GetProperty("rate").GetDouble());
         Assert.DoesNotContain("\r", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutation_ListsTheChangesNoTestNoticed()
+    {
+        var mutation = new MutationScore(3, 0, 1, 0, 2, [new SurvivingMutant(24, "Equality mutation", "faltas <= 14", "faltas < 14", Covered: true)]);
+        var report = RunReport.From(Request() with { Mutation = true }, Result() with { Mutation = mutation }, s_at);
+
+        var markdown = MarkdownReportWriter.Write(report);
+        using var json = JsonDocument.Parse(JsonReportWriter.Write(report));
+
+        Assert.Contains("| Mutation score | 75% (3 of 4 mutants detected) |", markdown, StringComparison.Ordinal);
+        Assert.Contains("| 24 | Equality mutation | `faltas <= 14` | `faltas < 14` | yes |", markdown, StringComparison.Ordinal);
+        Assert.Equal(0.75, json.RootElement.GetProperty("mutation").GetProperty("score").GetDouble());
+        Assert.True(json.RootElement.GetProperty("settings").GetProperty("mutation").GetBoolean());
+    }
+
+    [Fact]
+    public void Mutation_IsLeftOut_WhenNotRequested()
+    {
+        var markdown = MarkdownReportWriter.Write(RunReport.From(Request(), Result(), s_at));
+
+        Assert.DoesNotContain("Mutation", markdown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutation_ExplainsWhyThereIsNoScore()
+    {
+        var report = RunReport.From(Request() with { Mutation = true }, Result() with { MutationProblem = "Stryker produced no report (exit code 1): boom" }, s_at);
+
+        Assert.Contains("| Mutation score | not available: Stryker produced no report (exit code 1): boom |", MarkdownReportWriter.Write(report), StringComparison.Ordinal);
     }
 
     [Fact]

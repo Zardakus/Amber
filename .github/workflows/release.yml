@@ -1,0 +1,74 @@
+name: Release
+
+# Pushing a SemVer tag (v1.2.3 or v1.2.3-beta.1) builds, tests and packs the `amber` tool,
+# publishes it to NuGet.org and creates a GitHub release with the package attached.
+# Publishing uses NuGet Trusted Publishing (OIDC): no API key is stored in the repository.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Pack and publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the GitHub release
+      id-token: write   # NuGet Trusted Publishing
+
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Read the version from the tag
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' is not v<major>.<minor>.<patch>[-prerelease]"
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Restore
+        run: dotnet restore Amber.slnx
+
+      - name: Build
+        run: dotnet build Amber.slnx --configuration Release --no-restore -p:Version=$VERSION
+
+      - name: Test
+        run: dotnet test --solution Amber.slnx --configuration Release --no-build
+
+      - name: Pack
+        run: dotnet pack src/Amber.Cli/Amber.Cli.csproj --configuration Release --no-build -p:Version=$VERSION --output artifacts
+
+      - name: Install the package and run it
+        run: |
+          dotnet tool install Zardakus.Amber --version "$VERSION" --add-source artifacts --tool-path tool
+          tool/amber --version
+          tool/amber analyze --project samples/LegacyPayroll/LegacyPayroll.csproj --class LegacyPayroll.Ponto.ControlePonto
+
+      - name: Log in to NuGet (OIDC)
+        id: nuget
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      - name: Publish to NuGet.org
+        run: dotnet nuget push "artifacts/*.nupkg" --api-key "${{ steps.nuget.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease=""
+          if [[ "$VERSION" == *-* ]]; then prerelease="--prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg --title "Amber $VERSION" --generate-notes $prerelease

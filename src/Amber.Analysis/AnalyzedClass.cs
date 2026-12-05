@@ -27,6 +27,12 @@ public sealed class AnalyzedClass
     /// <summary>The simple name of the class, for example <c>ServicoFerias</c>.</summary>
     public string TypeName => _type.Name;
 
+    /// <summary>Where the class is declared in source: one span per declaration (a partial class has several).</summary>
+    public IReadOnlyList<SourceSpan> Declarations =>
+        _type.DeclaringSyntaxReferences
+            .Select(r => new SourceSpan(r.SyntaxTree.FilePath, r.Span.Start, r.Span.End))
+            .ToList();
+
     /// <summary>The names of the testable methods, in source order and without duplicates (overloads share a name).</summary>
     public IReadOnlyList<string> TestableMethodNames => _testable.Select(m => m.Name).Distinct().ToList();
 
