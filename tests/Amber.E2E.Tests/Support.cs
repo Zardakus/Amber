@@ -1,0 +1,64 @@
+using Microsoft.Extensions.AI;
+
+namespace Amber.E2E.Tests;
+
+internal static class Repository
+{
+    public static string Root { get; } = FindRoot();
+
+    public static string LegacyPayroll => Path.Combine(Root, "samples", "LegacyPayroll", "LegacyPayroll.csproj");
+
+    public static string Recordings => Path.Combine(Root, "tests", "recordings");
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "Amber.slnx")))
+            {
+                return directory.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("Could not find the repository root (Amber.slnx).");
+    }
+}
+
+/// <summary>A fake model that always answers with the same hand-written reply. Used to test the pipeline itself.</summary>
+internal sealed class ScriptedChatClient(string reply) : IChatClient
+{
+    public int Calls { get; private set; }
+
+    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        Calls++;
+        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply))
+        {
+            Usage = new UsageDetails { InputTokenCount = 1000, OutputTokenCount = 500 },
+            FinishReason = ChatFinishReason.Stop,
+        });
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+
+    public object? GetService(Type serviceType, object? serviceKey = null) => null;
+
+    public void Dispose()
+    {
+    }
+}
+
+/// <summary>A temporary output directory per test.</summary>
+internal sealed class TempDirectory : IDisposable
+{
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "amber-e2e", Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(Path))
+        {
+            Directory.Delete(Path, recursive: true);
+        }
+    }
+}

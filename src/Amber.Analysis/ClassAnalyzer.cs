@@ -30,6 +30,17 @@ public sealed class ClassAnalyzer
         string? methodName,
         string projectDirectory,
         string projectPath = "",
+        string targetFramework = "") =>
+        AnalyzeClass(target, related, className, methodName, projectDirectory, projectPath, targetFramework).Result;
+
+    /// <summary>Like <see cref="Analyze"/>, but keeps the symbols so contexts can be built per batch of methods.</summary>
+    public AnalyzedClass AnalyzeClass(
+        Compilation target,
+        IReadOnlyList<Compilation> related,
+        string className,
+        string? methodName,
+        string projectDirectory,
+        string projectPath = "",
         string targetFramework = "")
     {
         var type = TargetResolver.ResolveClass(target, className);
@@ -66,7 +77,7 @@ public sealed class ClassAnalyzer
                 findings));
         }
 
-        return new ClassAnalysis(
+        var result = new ClassAnalysis(
             projectPath,
             targetFramework,
             SymbolNames.FullName(type),
@@ -75,6 +86,8 @@ public sealed class ClassAnalyzer
             constructionFindings,
             analyses,
             testable.Count > 0 ? ContextBuilder.Build(type, testable) : null);
+
+        return new AnalyzedClass(result, type, testable);
     }
 
     /// <summary>
