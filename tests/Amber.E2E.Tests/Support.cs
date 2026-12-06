@@ -30,6 +30,9 @@ internal static class Repository
 /// </summary>
 internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
 {
+    /// <summary>A reply the fake model refuses, the way adapters report a refusal or a content filter.</summary>
+    public const string Refusal = "<refusal>";
+
     public int Calls { get; private set; }
 
     public List<IReadOnlyList<ChatMessage>> Requests { get; } = [];
@@ -39,10 +42,11 @@ internal sealed class ScriptedChatClient(params string[] replies) : IChatClient
         Requests.Add(messages.ToList());
         var reply = replies[Math.Min(Calls, replies.Length - 1)];
         Calls++;
-        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, reply))
+        var refused = reply == Refusal;
+        return Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, refused ? string.Empty : reply))
         {
             Usage = new UsageDetails { InputTokenCount = 1000, OutputTokenCount = 500 },
-            FinishReason = ChatFinishReason.Stop,
+            FinishReason = refused ? ChatFinishReason.ContentFilter : ChatFinishReason.Stop,
         });
     }
 

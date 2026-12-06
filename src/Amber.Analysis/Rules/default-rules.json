@@ -9,6 +9,7 @@
         { "member": "System.DateTime.Today" },
         { "member": "System.DateTimeOffset.Now" },
         { "member": "System.DateTimeOffset.UtcNow" },
+        { "member": "System.TimeProvider.System" },
         { "member": "System.Diagnostics.Stopwatch.*" }
       ]
     },
@@ -30,7 +31,9 @@
       "description": "Opens a database connection",
       "patterns": [
         { "creates": "System.Data.Common.DbConnection" },
-        { "creates": "System.Data.Common.DbCommand" }
+        { "creates": "System.Data.Common.DbCommand" },
+        { "creates": "Microsoft.EntityFrameworkCore.DbContext" },
+        { "creates": "System.Data.Entity.DbContext" }
       ]
     },
     {
@@ -41,6 +44,8 @@
         { "creates": "System.Net.WebClient" },
         { "creates": "System.Net.Sockets.Socket" },
         { "creates": "System.Net.Sockets.TcpClient" },
+        { "creates": "System.Net.Mail.SmtpClient" },
+        { "member": "System.Net.WebRequest.*" },
         { "member": "System.Net.Dns.*" }
       ]
     },
@@ -57,7 +62,33 @@
         { "member": "System.Environment.TickCount64" },
         { "member": "System.Environment.ProcessId" },
         { "member": "System.Environment.Exit" },
-        { "member": "System.Environment.GetCommandLineArgs" }
+        { "member": "System.Environment.GetCommandLineArgs" },
+        { "member": "System.Environment.GetFolderPath" },
+        { "member": "System.Environment.SetEnvironmentVariable" },
+        { "member": "System.IO.Path.GetTempPath" }
+      ]
+    },
+    {
+      "id": "configuration",
+      "description": "Reads the application's configuration file",
+      "patterns": [
+        { "member": "System.Configuration.ConfigurationManager.*" }
+      ]
+    },
+    {
+      "id": "registry",
+      "description": "Reads or writes the Windows registry",
+      "patterns": [
+        { "member": "Microsoft.Win32.Registry.*" },
+        { "member": "Microsoft.Win32.RegistryKey.*" }
+      ]
+    },
+    {
+      "id": "process",
+      "description": "Starts or inspects operating system processes",
+      "patterns": [
+        { "member": "System.Diagnostics.Process.*" },
+        { "creates": "System.Diagnostics.Process" }
       ]
     },
     {
@@ -67,6 +98,7 @@
         { "creates": "System.Random", "withoutArguments": true },
         { "member": "System.Random.Shared" },
         { "member": "System.Guid.NewGuid" },
+        { "member": "System.IO.Path.GetRandomFileName" },
         { "member": "System.Security.Cryptography.RandomNumberGenerator.*" }
       ]
     },

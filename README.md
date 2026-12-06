@@ -92,7 +92,7 @@ The `Evaluate` workflow runs the same evaluation live against Gemini (manual tri
 
 ## How it works
 
-1. **Analyze** (Roslyn, no LLM). Each public method is classified as testable or not testable. A method that reads the clock, the file system, a database, `Random` or `Guid.NewGuid`, directly or through private helpers, is reported with the rule, the symbol and the line. Interfaces it depends on are mocked with NSubstitute.
+1. **Analyze** (Roslyn, no LLM). Each public method is classified as testable or not testable. A method that reads the clock, the file system, a database, the network, `app.config`, the registry, `Random` or `Guid.NewGuid`, or starts a process, directly or through private helpers, is reported with the rule, the symbol and the line. Interfaces it depends on are mocked with NSubstitute.
 2. **Prompt** in batches of methods. The context has the methods' source, the class's shape, and the constructors of the types they use.
 3. **Sandbox.** A temporary xUnit project references your project. Every test is built and run there, never in your repository.
 4. **Fix** failing tests in the assertion only, as described below.

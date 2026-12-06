@@ -334,6 +334,46 @@ public class ScriptedPipelineTests
     }
 
     [Fact]
+    public async Task ARefusal_FailsOnlyItsBatch()
+    {
+        const string reply = """
+            ```csharp
+            using LegacyPayroll.Calculos;
+            using Xunit;
+
+            namespace LegacyPayroll.Calculos.Tests;
+
+            public class CalculadoraInssTests
+            {
+                [Fact]
+                public void CalcularContribuicao_Zero_RetornaZero()
+                {
+                    // Arrange
+                    var calculadora = new CalculadoraInss();
+
+                    // Act
+                    var result = calculadora.CalcularContribuicao(0m);
+
+                    // Assert
+                    Assert.Equal(0m, result);
+                }
+            }
+            ```
+            """;
+
+        using var output = new TempDirectory();
+        var model = new ScriptedChatClient(reply, ScriptedChatClient.Refusal);
+
+        var result = await Run(model, Inss, output, batchSize: 1);
+
+        Assert.Equal(2, model.Calls);
+        Assert.Equal(1, result.Batches[0].Passed);
+        Assert.Equal("The model refused the request.", result.Batches[1].Problem);
+        Assert.Equal(1, result.AcceptedTests);
+        Assert.NotNull(result.OutputFile);
+    }
+
+    [Fact]
     public async Task AReplyWithoutCode_DeliversNothing()
     {
         using var output = new TempDirectory();
