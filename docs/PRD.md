@@ -294,4 +294,4 @@ Stryker was the first item to cut if time ran out; it made it into M4.
 ## 14. Roadmap after v1
 
 - v1.1: a price table for paid providers (6.7), and whatever the first users ask for.
-- v2: VB.NET support. Possible later: NUnit/MSTest dialects, whole-project mode, writing into an existing test project, parallel batches.
+- v2: VB.NET support, specified in [PRD v2](PRD-v2.md). Possible later: NUnit/MSTest dialects, whole-project mode, writing into an existing test project, parallel batches.
