@@ -1,6 +1,6 @@
 # Amber
 
-[![CI](https://github.com/Zardakus/Amber/actions/workflows/ci.yml/badge.svg)](https://github.com/Zardakus/Amber/actions/workflows/ci.yml)
+[![CI](https://github.com/Zardakus/Amber/actions/workflows/ci.yml/badge.svg)](https://github.com/Zardakus/Amber/actions/workflows/ci.yml) [![NuGet](https://img.shields.io/nuget/v/Zardakus.Amber)](https://www.nuget.org/packages/Zardakus.Amber)
 
 [English](README.md) · **Português**
 
@@ -20,7 +20,7 @@ A Amber mantém o LLM e acrescenta o que falta. Ela compila e roda cada teste nu
 dotnet tool install -g Zardakus.Amber
 ```
 
-Requer o SDK do .NET 10. O projeto analisado precisa ser SDK-style e ter como alvo o .NET 8 ou superior. O pacote é publicado a partir da primeira release `v*`. Até lá, ou para rodar as suas próprias mudanças, use um clone: `dotnet run --project src/Amber.Cli -- <comando>` roda a mesma CLI.
+Requer o SDK do .NET 10. O projeto analisado precisa ser SDK-style e ter como alvo o .NET 8 ou superior. Para rodar as suas próprias mudanças, use um clone: `dotnet run --project src/Amber.Cli -- <comando>` roda a mesma CLI.
 
 ## Primeiros passos
 
