@@ -16,6 +16,52 @@ public class DependencyRuleSetTests
         Assert.Contains("network", ids);
         Assert.Contains("environment", ids);
         Assert.Contains("randomness", ids);
+        Assert.Contains("configuration", ids);
+        Assert.Contains("registry", ids);
+        Assert.Contains("process", ids);
+    }
+
+    [Theory]
+    [InlineData("_ = System.TimeProvider.System.GetUtcNow()", "clock")]
+    [InlineData("_ = new PayrollContext()", "database")]
+    [InlineData("_ = new LegacyContext()", "database")]
+    [InlineData("_ = System.Net.WebRequest.Create(\"http://example.com\")", "network")]
+    [InlineData("_ = new System.Net.Mail.SmtpClient()", "network")]
+    [InlineData("_ = System.Environment.GetFolderPath(System.Environment.SpecialFolder.ApplicationData)", "environment")]
+    [InlineData("System.Environment.SetEnvironmentVariable(\"A\", \"B\")", "environment")]
+    [InlineData("_ = System.IO.Path.GetTempPath()", "environment")]
+    [InlineData("_ = System.Configuration.ConfigurationManager.AppSettings[\"key\"]", "configuration")]
+    [InlineData("_ = Microsoft.Win32.Registry.GetValue(@\"HKEY_CURRENT_USER\\Software\", \"x\", null)", "registry")]
+    [InlineData("_ = System.Diagnostics.Process.Start(\"notepad\")", "process")]
+    [InlineData("_ = new System.Diagnostics.Process()", "process")]
+    [InlineData("_ = System.IO.Path.GetRandomFileName()", "randomness")]
+    public void DefaultRules_FlagCommonLegacyDependencies(string statement, string expectedRule)
+    {
+        // The configuration and Entity Framework types come from packages, so they are declared
+        // here: rules match types by full name.
+        var analysis = TestCompilation.Analyze("App.Worker", $$"""
+            namespace System.Configuration
+            {
+                public static class ConfigurationManager
+                {
+                    public static System.Collections.Specialized.NameValueCollection AppSettings { get; } = new();
+                }
+            }
+            namespace Microsoft.EntityFrameworkCore { public class DbContext { } }
+            namespace System.Data.Entity { public class DbContext { } }
+            namespace App
+            {
+                public class PayrollContext : Microsoft.EntityFrameworkCore.DbContext { }
+                public class LegacyContext : System.Data.Entity.DbContext { }
+                public class Worker
+                {
+                    public void Run() { {{statement}}; }
+                }
+            }
+            """);
+
+        var finding = Assert.Single(analysis.Method("Run").Findings);
+        Assert.Equal(expectedRule, finding.RuleId);
     }
 
     [Theory]

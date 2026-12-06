@@ -92,7 +92,7 @@ O workflow `Evaluate` roda a mesma avaliação ao vivo no Gemini (disparo manual
 
 ## Como funciona
 
-1. **Análise** (Roslyn, sem LLM). Cada método público é classificado como testável ou não testável. Um método que lê o relógio, o sistema de arquivos, um banco de dados, `Random` ou `Guid.NewGuid`, diretamente ou por helpers privados, é reportado com a regra, o símbolo e a linha. As interfaces de que ele depende são mockadas com NSubstitute.
+1. **Análise** (Roslyn, sem LLM). Cada método público é classificado como testável ou não testável. Um método que lê o relógio, o sistema de arquivos, um banco de dados, a rede, o `app.config`, o registro do Windows, `Random` ou `Guid.NewGuid`, ou que inicia um processo, diretamente ou por helpers privados, é reportado com a regra, o símbolo e a linha. As interfaces de que ele depende são mockadas com NSubstitute.
 2. **Prompt** em lotes de métodos. O contexto traz o código dos métodos, o formato da classe e os construtores dos tipos que eles usam.
 3. **Sandbox.** Um projeto xUnit temporário referencia o seu projeto. Todo teste é compilado e executado ali, nunca no seu repositório.
 4. **Correção** dos testes que falham, só na asserção, como descrito abaixo.

@@ -81,7 +81,23 @@ A Roslyn analysis assigns each method to one category:
 2. **Not testable without refactoring.** The method calls a configured list of problematic APIs, or uses `new` on a concrete infrastructure type. The method is skipped, and the report states the **reason and source line**.
 3. **Quarantined (non-deterministic).** Detected at run time: a test that passes and fails across repeated runs (default 3 runs). It is never delivered.
 
-The initial problematic-API list covers `DateTime.Now`/`UtcNow`/`Today`, `DateTimeOffset.Now`, `File.*`, `Directory.*`, `SqlConnection` and other `DbConnection` types, `new HttpClient`, `Environment.*`, `Random` without a seed, `Guid.NewGuid`, and `Thread.Sleep`. The list lives in a **configuration file**, not in code.
+The problematic-API list lives in a **configuration file** (`src/Amber.Analysis/Rules/default-rules.json`, replaced as a whole with `--rules <file>`), not in code. Each rule matches members (`System.IO.File.*` for a whole type) or constructions (`new` of a type or any type derived from it). The built-in rules are:
+
+| Rule | Covers |
+|---|---|
+| `clock` | `DateTime.Now`/`UtcNow`/`Today`, `DateTimeOffset.Now`/`UtcNow`, `TimeProvider.System`, `Stopwatch` |
+| `filesystem` | `File.*`, `Directory.*`, `Path.GetTempFileName`, `new FileStream`/`FileInfo`/`DirectoryInfo`/`FileSystemWatcher` |
+| `database` | `new` of any `DbConnection` or `DbCommand` (so `SqlConnection` too), or of an EF Core or EF6 `DbContext` |
+| `network` | `new HttpClient`/`WebClient`/`Socket`/`TcpClient`/`SmtpClient`, `WebRequest.*`, `Dns.*` |
+| `environment` | `Environment` values that differ per machine or process (variables, machine and user name, current directory, tick count, process id, folders, command line, `Exit`), `Path.GetTempPath` |
+| `configuration` | `ConfigurationManager.*` (`app.config`/`web.config`) |
+| `registry` | `Registry.*`, `RegistryKey.*` |
+| `process` | `Process.*`, `new Process` |
+| `randomness` | `new Random()` without a seed, `Random.Shared`, `Guid.NewGuid`, `Path.GetRandomFileName`, `RandomNumberGenerator.*` |
+| `timing` | `Thread.Sleep`, `Task.Delay`, `new Timer` (both) |
+| `console` | `Console.Read`/`ReadLine`/`ReadKey`/`In` |
+
+Deterministic members of the same types stay allowed: `Environment.NewLine`, `new Random(seed)`, `Path.Combine`.
 
 ### 6.3 Prompt context (Roslyn extraction)
 
@@ -166,7 +182,7 @@ The user copies the test file into their own test project.
 ### 6.7 Limits and cost
 
 - `--max-fix-rounds` (default **3**): LLM fix requests per batch, for compilation and behavior fixes. Deterministic fixes are free. A test still failing after this is dropped as "did not converge", with its last problem and what happened in each round.
-- `--max-tokens` (default about **200k**, to be calibrated) per run. When the budget is reached, Amber **stops starting new batches**, finishes the current one, and delivers the partial result with the report. It does not abort.
+- `--max-tokens` (default **200,000**, calibrated in section 13) per run. When the budget is reached, Amber **stops starting new batches**, finishes the current one, and delivers the partial result with the report. It does not abort.
 - Token counts come from `UsageDetails` in Microsoft.Extensions.AI on every call.
 - The project runs at **zero cost** (see 6.8), so the report shows **tokens**, not money. An optional price table (JSON, keyed by model) can add an estimated cost for paid providers; a model missing from the table shows tokens only.
 - `--dry-run` runs the analysis and classification, builds the prompts and estimates tokens, without calling the LLM.
@@ -259,12 +275,21 @@ Stryker was the first item to cut if time ran out; it made it into M4.
 ## 13. Open items (calibration, not scope)
 
 - [x] NuGet package ID: `Zardakus.Amber` is free (checked 2026-12-05).
-- [ ] Confirm the default Gemini model after the first recordings (compare `gemini-4-hydrogen` with `gemini-3.8-flash`), and check the free-tier rate limits in AI Studio against a full run.
-- [ ] Calibrate the `--max-tokens` default and the number of repeated runs for non-determinism (start at 3) once M2 runs.
-- [ ] Finalize the initial problematic-API list (section 6.2) in its configuration file.
-- [ ] Decide whether the Windows CI job is required or optional after the first E2E test.
+- [x] Default Gemini model (confirmed 2026-12-06): **`gemini-4-hydrogen`** stays. Both models ran the evaluation live on the whole sample, once each:
+
+  | Model | Classes with tests | Delivered | Line / branch coverage | Mutation score | Tokens | Time |
+  |---|---|---|---|---|---|---|
+  | `gemini-4-hydrogen` | 7 of 7 | 80 | 81.8% / 94.9% | 81.7% | 17,586 | 8m 34s |
+  | `gemini-3.8-flash` | 6 of 7 | 56 | 78.0% / 93.9% | 78.7% | 14,307 | 33m 00s |
+
+  `gemini-3.8-flash` wrote fewer tests per class (11 against 15 for `CalculadoraIrrf`, 12 against 16 for `ServicoFerias`), and its call for `CalculadoraInss` failed with `503 Service Unavailable`. Each class took 3.5 to 7.7 minutes with it, against 0.75 to 3 with `gemini-4-hydrogen`; the pipeline after the reply is the same, so the difference is the wait for the model. Both models delivered every test they wrote, with no fix round. Neither run hit a rate limit (14 requests, the largest 4.4k tokens). Google publishes no free-tier RPM, TPM or RPD for these two models: each project sees its own at `aistudio.google.com/rate-limit`. Both are free, and on both Google may use the content to improve its products.
+- [x] `--max-tokens` and repeated runs (calibrated 2026-12-06): both defaults stay.
+  - **200,000 tokens.** In the live run, one batch used 1.7k to 4.4k tokens (0.9k to 1.4k in, 0.7k to 3.0k out). A fix round resends the conversation and gets back only the corrected tests, so a batch whose every test needs all 3 fix rounds costs at most about 9 times a clean one: about 40k for the largest sample batch. The default covers a class of about 15 methods (5 batches) even in that worst case, and about 45 clean batches. Reaching it stops new batches without losing delivered tests.
+  - **3 runs.** The first two run under the machine's culture and the last under one with a different decimal separator, so 3 is the fewest that keeps both a plain repeat and the culture check. None of the 212 tests delivered across the three full runs (the recorded run and both live runs) was quarantined: the clock and `Random`, where flakiness would come from, are excluded before the LLM.
+- [x] Problematic-API list (finalized 2026-12-06, section 6.2). Added what legacy .NET code reaches for most and the first list missed: `ConfigurationManager`, the registry, `Process`, Entity Framework contexts, `WebRequest` and `SmtpClient`, `TimeProvider.System`, and the machine-specific `Environment`/`Path` members. Each new pattern has a test.
+- [x] Windows CI job (decided 2026-12-06): **required**. Both jobs run with `fail-fast: false` and either one fails the workflow. Reasons: most legacy .NET users run Windows; the release workflow runs on Ubuntu only, so this job is the only Windows check before a release; and running both caught a bug only one OS showed (`912d40a`: a Windows path in a test that `Path.GetFileName` doesn't split on Linux). It costs about 4.5 minutes per run against 2 to 3 on Ubuntu, in parallel. `main` has no branch protection, so "required" means the CI turns red, not that GitHub blocks the merge.
 - [x] Culture (decided in M2): tests run under the machine's culture, explicitly, and the last rerun uses a culture with a different decimal separator; a test whose result depends on the culture is quarantined (6.4), because it would fail on a machine or CI agent with another culture.
-- [ ] Refusals: a refused batch is reported as failed. For the optional Anthropic provider, its server-side refusal fallback (beta) is not enabled through `IChatClient`.
+- [x] Refusals (accepted for v1, 2026-12-06): a refusal or content filter (`ChatFinishReason.ContentFilter`) fails only its batch, with "The model refused the request.", and the other batches still deliver (`ARefusal_FailsOnlyItsBatch`). For the optional Anthropic provider, its server-side refusal fallback (beta) stays off, because `IChatClient` doesn't expose it.
 
 ## 14. Roadmap after v1
 
