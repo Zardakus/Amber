@@ -8,11 +8,15 @@ public sealed record LoadedProject(
     string ProjectPath,
     string TargetFramework,
     Compilation Compilation,
-    IReadOnlyList<Compilation> RelatedCompilations);
+    IReadOnlyList<Compilation> RelatedCompilations)
+{
+    /// <summary>The project's language, as Roslyn names it: <c>C#</c> or <c>Visual Basic</c>.</summary>
+    public string Language => Compilation.Language;
+}
 
 /// <summary>
 /// Checks the preconditions from the PRD (SDK-style, .NET 8+, compiles) and opens the project with MSBuildWorkspace.
-/// Nothing is written to the target project.
+/// The project can be C# (.csproj) or Visual Basic (.vbproj). Nothing is written to the target project.
 /// </summary>
 public static class ProjectLoader
 {
@@ -26,9 +30,10 @@ public static class ProjectLoader
             throw new AmberAnalysisException($"Project file not found: {fullPath}");
         }
 
-        if (!fullPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+        if (!fullPath.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)
+            && !fullPath.EndsWith(".vbproj", StringComparison.OrdinalIgnoreCase))
         {
-            throw new AmberAnalysisException($"Expected a C# project (.csproj), got: {Path.GetFileName(fullPath)}");
+            throw new AmberAnalysisException($"Expected a C# or Visual Basic project (.csproj or .vbproj), got: {Path.GetFileName(fullPath)}");
         }
 
         var properties = await ProjectInspector.InspectAsync(fullPath, cancellationToken).ConfigureAwait(false);
@@ -66,6 +71,12 @@ public static class ProjectLoader
         catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {
             throw new AmberAnalysisException($"Roslyn could not open '{fullPath}': {ex.Message}", ex);
+        }
+
+        // The language is the one Roslyn opened the project in, not the file extension.
+        if (project.Language is not (LanguageNames.CSharp or LanguageNames.VisualBasic))
+        {
+            throw new AmberAnalysisException($"'{Path.GetFileName(fullPath)}' is a {project.Language} project. Amber reads C# and Visual Basic.");
         }
 
         var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false)

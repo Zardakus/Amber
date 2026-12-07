@@ -263,4 +263,44 @@ public class DependencyClassifierTests
 
         Assert.Equal(MethodCategory.Testable, analysis.Method("Lines").Category);
     }
+
+    [Fact]
+    public void PrimaryConstructor_IsNotTheWholeClass()
+    {
+        // A primary constructor is declared by its type: the methods of the type are not constructor code.
+        var analysis = TestCompilation.Analyze("App.Stamp", """
+            namespace App;
+            public class Stamp(string format)
+            {
+                public string Format() => format;
+                public string Now() => System.DateTime.Now.ToString(format);
+            }
+            """);
+
+        Assert.Equal(MethodCategory.Testable, analysis.Method("Format").Category);
+        Assert.Empty(analysis.ConstructionFindings);
+        var finding = Assert.Single(analysis.Method("Now").Findings);
+        Assert.Empty(finding.Via);
+    }
+
+    [Fact]
+    public void PrimaryConstructorBaseCall_IsFollowed()
+    {
+        var analysis = TestCompilation.Analyze("App.Derived", """
+            namespace App;
+            public class Base
+            {
+                private readonly System.DateTime _created;
+                public Base(int seed) { _created = System.DateTime.Now.AddDays(seed); }
+            }
+            public class Derived(int seed) : Base(seed)
+            {
+                public int Twice() => seed * 2;
+            }
+            """);
+
+        var finding = Assert.Single(analysis.Method("Twice").Findings);
+        Assert.Equal("DateTime.Now", finding.Symbol);
+        Assert.Equal(["constructor", "base"], finding.Via);
+    }
 }

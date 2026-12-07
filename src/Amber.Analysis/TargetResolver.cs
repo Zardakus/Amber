@@ -1,8 +1,9 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.VisualBasic;
 
 namespace Amber.Analysis;
 
-/// <summary>Finds the class and methods the user asked for, with helpful errors when they don't exist.</summary>
+/// <summary>Finds the class (or Visual Basic module) and methods the user asked for, with helpful errors when they don't exist.</summary>
 internal static class TargetResolver
 {
     public static INamedTypeSymbol ResolveClass(Compilation compilation, string className)
@@ -10,9 +11,10 @@ internal static class TargetResolver
         var type = compilation.GetTypeByMetadataName(className);
         if (type is not null && IsDeclaredIn(type, compilation))
         {
-            if (type.TypeKind != TypeKind.Class)
+            if (!IsClassOrModule(type))
             {
-                throw new AmberAnalysisException($"'{className}' is a {type.TypeKind.ToString().ToLowerInvariant()}, not a class.");
+                var expected = compilation.Language == LanguageNames.VisualBasic ? "a class or module" : "a class";
+                throw new AmberAnalysisException($"'{className}' is a {type.TypeKind.ToString().ToLowerInvariant()}, not {expected}.");
             }
 
             return type;
@@ -20,7 +22,7 @@ internal static class TargetResolver
 
         var simpleName = className[(className.LastIndexOfAny(['.', '+']) + 1)..];
         var suggestions = AllSourceTypes(compilation.Assembly.GlobalNamespace)
-            .Where(t => t.TypeKind == TypeKind.Class && string.Equals(t.Name, simpleName, StringComparison.OrdinalIgnoreCase))
+            .Where(t => IsClassOrModule(t) && string.Equals(t.Name, simpleName, StringComparison.OrdinalIgnoreCase))
             .Select(SymbolNames.FullName)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -35,8 +37,18 @@ internal static class TargetResolver
             message += " Use the full name, for example 'MyApp.Billing.InvoiceCalculator' (nested types: 'Outer+Inner').";
         }
 
+        // Visual Basic adds the root namespace to every type implicitly, so it is easy to leave out.
+        if (compilation is VisualBasicCompilation { Options.RootNamespace: { Length: > 0 } root }
+            && !className.StartsWith(root + ".", StringComparison.OrdinalIgnoreCase))
+        {
+            message += $" Visual Basic adds the root namespace '{root}' to every type: include it in the name.";
+        }
+
         throw new AmberAnalysisException(message);
     }
+
+    /// <summary>A Visual Basic module is accepted like a class: it is the language's static class.</summary>
+    private static bool IsClassOrModule(INamedTypeSymbol type) => type.TypeKind is TypeKind.Class or TypeKind.Module;
 
     /// <summary>Public, ordinary, non-abstract methods declared by the class itself, in source order.</summary>
     public static IReadOnlyList<IMethodSymbol> ResolveMethods(INamedTypeSymbol type, string? methodName)

@@ -37,6 +37,17 @@ internal static class SymbolNames
         miscellaneousOptions: SymbolDisplayMiscellaneousOptions.UseSpecialTypes
             | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
+    /// <summary>
+    /// A member signature as a Visual Basic declaration: <c>Public Function EhValido(cpf As String) As Boolean</c>.
+    /// Visual Basic needs the member keyword (<c>Sub</c>, <c>Function</c>, <c>Property</c>) that C# doesn't have.
+    /// </summary>
+    private static readonly SymbolDisplayFormat s_visualBasicSignature =
+        Signature.WithKindOptions(SymbolDisplayKindOptions.IncludeMemberKeyword);
+
+    /// <summary>The member's signature in its own language.</summary>
+    public static string SignatureOf(ISymbol member) =>
+        member.ToDisplayString(member.Language == LanguageNames.VisualBasic ? s_visualBasicSignature : Signature);
+
     public static string FullName(ITypeSymbol type) => type.OriginalDefinition.ToDisplayString(s_fullName);
 
     /// <summary><c>DateTime.Now</c>, <c>File.WriteAllText</c>: the member with its containing type.</summary>

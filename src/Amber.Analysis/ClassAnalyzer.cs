@@ -1,12 +1,11 @@
 using Amber.Analysis.Context;
 using Amber.Analysis.Rules;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Amber.Analysis;
 
 /// <summary>
-/// Classifies the public methods of one class and builds the prompt context for the testable ones.
+/// Classifies the public methods of one class or module, C# or Visual Basic, and builds the prompt context for the testable ones.
 /// Works on compilations only, so it can be tested without MSBuild.
 /// </summary>
 public sealed class ClassAnalyzer
@@ -51,16 +50,19 @@ public sealed class ClassAnalyzer
             new SemanticModelProvider(related.Contains(target) ? related : [target, .. related]),
             path => RelativePath(projectDirectory, path));
 
-        var constructionFindings = AnalyzeConstruction(type, classifier);
+        var construction = AnalyzeConstruction(type, classifier);
 
         var analyses = new List<MethodAnalysis>();
         var testable = new List<IMethodSymbol>();
         foreach (var method in methods)
         {
-            var findings = classifier.Analyze(method).ToList();
+            var classification = classifier.Analyze(method);
+            var findings = classification.Findings.ToList();
+            var warnings = classification.Warnings.ToList();
             if (!method.IsStatic)
             {
-                findings.AddRange(constructionFindings);
+                findings.AddRange(construction.Findings);
+                warnings.AddRange(construction.Warnings);
             }
 
             var category = findings.Count == 0 ? MethodCategory.Testable : MethodCategory.NotTestable;
@@ -71,68 +73,89 @@ public sealed class ClassAnalyzer
 
             analyses.Add(new MethodAnalysis(
                 method.Name,
-                method.ToDisplayString(SymbolNames.Signature),
+                SymbolNames.SignatureOf(method),
                 method.IsStatic,
                 category,
-                findings));
+                findings)
+            {
+                Warnings = warnings,
+            });
         }
 
         var result = new ClassAnalysis(
             projectPath,
             targetFramework,
             SymbolNames.FullName(type),
-            type.IsStatic,
+            IsStaticClass(type),
             ConstructorDependencies(type),
-            constructionFindings,
+            construction.Findings,
             analyses,
-            testable.Count > 0 ? ContextBuilder.Build(type, testable) : null);
+            testable.Count > 0 ? ContextBuilder.Build(type, testable) : null)
+        {
+            Language = target.Language,
+        };
 
         return new AnalyzedClass(result, type, testable);
     }
 
     /// <summary>
+    /// A C# static class or a Visual Basic module: there is no instance to create. Roslyn reports a module as
+    /// <see cref="TypeKind.Module"/> with <see cref="ITypeSymbol.IsStatic"/> false, although its members are all static.
+    /// </summary>
+    private static bool IsStaticClass(INamedTypeSymbol type) => type.IsStatic || type.TypeKind == TypeKind.Module;
+
+    /// <summary>
     /// What stands in the way of creating an instance: instance field and property initializers always run,
     /// and at least one public constructor must be free of problematic dependencies.
     /// </summary>
-    private static IReadOnlyList<DependencyFinding> AnalyzeConstruction(INamedTypeSymbol type, DependencyClassifier classifier)
+    private static Classification AnalyzeConstruction(INamedTypeSymbol type, DependencyClassifier classifier)
     {
-        if (type.IsStatic)
+        if (IsStaticClass(type))
         {
-            return [];
+            return new([], []);
         }
 
         if (type.IsAbstract)
         {
-            return [new DependencyFinding("abstract-class", "The class is abstract and cannot be instantiated", type.Name, null, [])];
+            return new([new DependencyFinding("abstract-class", "The class is abstract and cannot be instantiated", type.Name, null, [])], []);
         }
 
         var publicConstructors = type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public).ToList();
         if (publicConstructors.Count == 0)
         {
-            return [new DependencyFinding("no-public-constructor", "The class has no public constructor", type.Name, null, [])];
+            return new([new DependencyFinding("no-public-constructor", "The class has no public constructor", type.Name, null, [])], []);
         }
 
-        var initializerFindings = InstanceInitializers(type)
-            .SelectMany(initializer => classifier.Analyze(initializer))
-            .Select(f => f with { Via = ["field initializer", .. f.Via] })
+        var initializers = InstanceInitializers(type)
+            .Select(initializer => classifier.Analyze(initializer).Through("field initializer"))
             .ToList();
-        if (initializerFindings.Count > 0)
+        var initializerWarnings = initializers.SelectMany(i => i.Warnings).ToList();
+        if (initializers.Any(i => i.Findings.Count > 0))
         {
-            return initializerFindings;
+            return new(initializers.SelectMany(i => i.Findings).ToList(), initializerWarnings);
         }
 
         var perConstructor = publicConstructors
-            .Select(c => classifier.Analyze(c).Select(f => f with { Via = ["constructor", .. f.Via] }).ToList())
+            .Select(c => classifier.Analyze(c).Through("constructor"))
             .ToList();
 
-        // One clean constructor is enough: the test will use it.
-        return perConstructor.Any(findings => findings.Count == 0)
-            ? []
-            : perConstructor.SelectMany(findings => findings).ToList();
+        // One clean constructor is enough: the test will use it. Its warnings matter only if every clean one has some.
+        var clean = perConstructor.Where(c => c.Findings.Count == 0).ToList();
+        if (clean.Count > 0)
+        {
+            return clean.Any(c => c.Warnings.Count == 0)
+                ? new([], initializerWarnings)
+                : new([], [.. initializerWarnings, .. clean.SelectMany(c => c.Warnings)]);
+        }
+
+        return new(
+            perConstructor.SelectMany(c => c.Findings).ToList(),
+            [.. initializerWarnings, .. perConstructor.SelectMany(c => c.Warnings)]);
     }
 
     private static IEnumerable<SyntaxNode> InstanceInitializers(INamedTypeSymbol type)
     {
+        var seen = new HashSet<SyntaxNode>();
         foreach (var member in type.GetMembers())
         {
             if (member.IsStatic || member is not (IFieldSymbol or IPropertySymbol))
@@ -142,14 +165,8 @@ public sealed class ClassAnalyzer
 
             foreach (var reference in member.DeclaringSyntaxReferences)
             {
-                var initializer = reference.GetSyntax() switch
-                {
-                    VariableDeclaratorSyntax variable => variable.Initializer,
-                    PropertyDeclarationSyntax property => property.Initializer,
-                    _ => null,
-                };
-
-                if (initializer is not null)
+                // In Visual Basic, `Dim a, b As New T` gives two fields one initializer syntax: each runs, once is enough here.
+                if (SymbolSyntax.Initializer(reference.GetSyntax()) is { } initializer && seen.Add(initializer))
                 {
                     yield return initializer;
                 }

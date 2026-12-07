@@ -31,6 +31,22 @@ public sealed record DependencyFinding(
     SourceLocation? Location,
     IReadOnlyList<string> Via);
 
+/// <summary>
+/// Code the classification could not see into. Unlike a <see cref="DependencyFinding"/>, a warning leaves the method
+/// testable: repeated runs and quarantine still catch what it hides.
+/// </summary>
+/// <param name="Kind">What the classification could not see, for example <c>late-binding</c>.</param>
+/// <param name="Description">What that means, for example "Late-bound call: the classification cannot see what it calls".</param>
+/// <param name="Code">The code involved, for example <c>valor.Length</c>.</param>
+/// <param name="Location">Where it happens.</param>
+/// <param name="Via">The calls between the analyzed method and the code; empty when the method contains it directly.</param>
+public sealed record AnalysisWarning(
+    string Kind,
+    string Description,
+    string Code,
+    SourceLocation? Location,
+    IReadOnlyList<string> Via);
+
 public enum DependencyKind
 {
     Interface,
@@ -52,7 +68,11 @@ public sealed record MethodAnalysis(
     string Signature,
     bool IsStatic,
     MethodCategory Category,
-    IReadOnlyList<DependencyFinding> Findings);
+    IReadOnlyList<DependencyFinding> Findings)
+{
+    /// <summary>Code the classification could not see into, such as late-bound calls. They don't change the category.</summary>
+    public IReadOnlyList<AnalysisWarning> Warnings { get; init; } = [];
+}
 
 /// <summary>The shape of a type the LLM needs to construct or mock, rendered as C#-like text without bodies.</summary>
 public sealed record TypeSurface(string FullName, string Kind, string Source);
@@ -65,6 +85,7 @@ public sealed record GenerationContext(
     string ClassSource,
     IReadOnlyList<TypeSurface> ReferencedTypes);
 
+/// <param name="IsStaticClass">A C# <c>static class</c> or a Visual Basic <c>Module</c>: no instance, every member is static.</param>
 public sealed record ClassAnalysis(
     string ProjectPath,
     string TargetFramework,
@@ -73,4 +94,8 @@ public sealed record ClassAnalysis(
     IReadOnlyList<ConstructorDependency> ConstructorDependencies,
     IReadOnlyList<DependencyFinding> ConstructionFindings,
     IReadOnlyList<MethodAnalysis> Methods,
-    GenerationContext? Context);
+    GenerationContext? Context)
+{
+    /// <summary>The language of the analyzed code, as Roslyn names it: <c>C#</c> or <c>Visual Basic</c>.</summary>
+    public string Language { get; init; } = "C#";
+}

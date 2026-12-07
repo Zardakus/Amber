@@ -30,7 +30,8 @@ public sealed class AnalyzedClass
     /// <summary>Where the class is declared in source: one span per declaration (a partial class has several).</summary>
     public IReadOnlyList<SourceSpan> Declarations =>
         _type.DeclaringSyntaxReferences
-            .Select(r => new SourceSpan(r.SyntaxTree.FilePath, r.Span.Start, r.Span.End))
+            .Select(r => SymbolSyntax.Block(r.GetSyntax()))
+            .Select(block => new SourceSpan(block.SyntaxTree.FilePath, block.Span.Start, block.Span.End))
             .ToList();
 
     /// <summary>The names of the testable methods, in source order and without duplicates (overloads share a name).</summary>
