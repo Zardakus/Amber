@@ -79,6 +79,9 @@ public static class ProjectLoader
             throw new AmberAnalysisException($"'{Path.GetFileName(fullPath)}' is a {project.Language} project. Amber reads C# and Visual Basic.");
         }
 
+        project = await RestoreVisualBasicDefinesAsync(
+            project, properties.TargetFrameworks.Count > 1 ? framework.Moniker : null, cancellationToken).ConfigureAwait(false);
+
         var compilation = await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false)
             ?? throw new AmberAnalysisException($"Roslyn could not compile '{fullPath}'.");
 
@@ -95,6 +98,26 @@ public static class ProjectLoader
         }
 
         return new LoadedProject(fullPath, framework.Moniker, compilation, related);
+    }
+
+    /// <summary>
+    /// Puts back the conditional compilation constants that MSBuildWorkspace loses for Visual Basic projects outside
+    /// Windows (see <see cref="VisualBasicDefines"/>), in the target and in the projects it references.
+    /// </summary>
+    private static async Task<Project> RestoreVisualBasicDefinesAsync(Project project, string? targetFramework, CancellationToken cancellationToken)
+    {
+        var solution = project.Solution;
+        foreach (var candidate in solution.Projects.Where(VisualBasicDefines.AreMissing).ToList())
+        {
+            var framework = candidate.Id == project.Id ? targetFramework : null;
+            if (candidate.FilePath is { } path
+                && await ProjectInspector.ReadVisualBasicDefinesAsync(path, framework, cancellationToken).ConfigureAwait(false) is { } defines)
+            {
+                solution = VisualBasicDefines.Restore(solution, candidate.Id, defines);
+            }
+        }
+
+        return solution.GetProject(project.Id)!;
     }
 
     private static void EnsureCompiles(string projectPath, Compilation compilation, IReadOnlyList<string> workspaceFailures)

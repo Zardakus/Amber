@@ -27,6 +27,25 @@ internal static class ProjectInspector
         return Parse(result.StandardOutput);
     }
 
+    /// <summary>
+    /// The conditional compilation constants of a Visual Basic project, as its compiler gets them, or null if MSBuild
+    /// can't compute them. <c>AddImplicitDefineConstants</c> adds the framework ones (<c>NET</c>, <c>NET10_0</c>...)
+    /// and only sets properties, so nothing is written to the project.
+    /// </summary>
+    public static async Task<string?> ReadVisualBasicDefinesAsync(string projectPath, string? targetFramework, CancellationToken cancellationToken)
+    {
+        List<string> arguments = ["msbuild", projectPath, "-target:AddImplicitDefineConstants", "-getProperty:FinalDefineConstants"];
+        if (targetFramework is not null)
+        {
+            arguments.Add($"-property:TargetFramework={targetFramework}");
+        }
+
+        var result = await ProcessRunner.RunAsync("dotnet", arguments, Path.GetDirectoryName(projectPath)!, cancellationToken)
+            .ConfigureAwait(false);
+        var defines = result.StandardOutput.Trim();
+        return result.ExitCode == 0 && defines.Length > 0 ? defines : null;
+    }
+
     /// <summary>Parses the JSON that <c>-getProperty</c> prints when more than one property is requested.</summary>
     internal static ProjectProperties Parse(string json)
     {

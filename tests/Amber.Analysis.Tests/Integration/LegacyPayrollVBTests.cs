@@ -1,4 +1,6 @@
+using Amber.Analysis.Loading;
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.VisualBasic;
 
 namespace Amber.Analysis.Tests.Integration;
 
@@ -157,5 +159,27 @@ public class LegacyPayrollVBTests(LegacyPayrollVBFixture fixture) : IClassFixtur
         var exception = Assert.Throws<AmberAnalysisException>(() => fixture.Analyze("Calculos.CalculadoraInss"));
 
         Assert.Contains("Did you mean: LegacyPayrollVB.Calculos.CalculadoraInss?", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Compilation_HasTheSdkDefines_OnEveryOperatingSystem()
+    {
+        // Outside Windows, MSBuildWorkspace loses them (dotnet/roslyn#72014) and the loader puts them back.
+        var options = (VisualBasicCompilationOptions)fixture.Project.Compilation.Options;
+        var symbols = options.ParseOptions!.PreprocessorSymbols.ToDictionary(s => s.Key, s => s.Value, StringComparer.OrdinalIgnoreCase);
+
+        Assert.Equal("Empty", symbols["_MyType"]);
+        Assert.True(symbols.ContainsKey("NET10_0"));
+    }
+
+    [Fact]
+    public async Task Defines_AreReadFromMSBuild_WithoutWritingToTheProject()
+    {
+        var defines = await ProjectInspector.ReadVisualBasicDefinesAsync(
+            LegacyPayrollVBFixture.ProjectPath, targetFramework: null, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(defines);
+        Assert.Contains("_MyType=\"Empty\"", defines, StringComparison.Ordinal);
+        Assert.Contains("NET10_0=-1", defines, StringComparison.Ordinal);
     }
 }

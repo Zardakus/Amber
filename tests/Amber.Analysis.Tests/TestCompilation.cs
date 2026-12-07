@@ -14,6 +14,9 @@ internal static class TestCompilation
             .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
             .ToList());
 
+    /// <summary>The assemblies of the running .NET, which the test compilations reference.</summary>
+    public static IReadOnlyList<MetadataReference> PlatformReferences => s_platformReferences.Value;
+
     /// <summary>The imports a new Visual Basic project gets from the .NET SDK.</summary>
     private static readonly string[] s_visualBasicImports =
     [
