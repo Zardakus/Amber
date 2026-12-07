@@ -39,10 +39,12 @@ internal static class SymbolNames
 
     /// <summary>
     /// A member signature as a Visual Basic declaration: <c>Public Function EhValido(cpf As String) As Boolean</c>.
-    /// Visual Basic needs the member keyword (<c>Sub</c>, <c>Function</c>, <c>Property</c>) that C# doesn't have.
+    /// Visual Basic needs the member keyword (<c>Sub</c>, <c>Function</c>, <c>Property</c>) that C# doesn't have, and
+    /// shows optional parameters in brackets, as Visual Studio does: <c>[casas As Integer = 2]</c>.
     /// </summary>
-    private static readonly SymbolDisplayFormat s_visualBasicSignature =
-        Signature.WithKindOptions(SymbolDisplayKindOptions.IncludeMemberKeyword);
+    private static readonly SymbolDisplayFormat s_visualBasicSignature = Signature
+        .WithKindOptions(SymbolDisplayKindOptions.IncludeMemberKeyword)
+        .AddParameterOptions(SymbolDisplayParameterOptions.IncludeOptionalBrackets);
 
     /// <summary>The member's signature in its own language.</summary>
     public static string SignatureOf(ISymbol member) =>

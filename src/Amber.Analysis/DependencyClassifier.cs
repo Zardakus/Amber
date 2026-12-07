@@ -32,7 +32,7 @@ internal sealed class DependencyClassifier
     private const int MaxCodeLength = 80;
 
     private const string LateBinding = "late-binding";
-    private const string LateBindingDescription = "Late-bound call: the classification cannot see what it calls";
+    private const string LateBindingDescription = "Late-bound call, the classification cannot see what it calls";
 
     private readonly DependencyRuleSet _rules;
     private readonly SemanticModelProvider _models;

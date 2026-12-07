@@ -36,7 +36,7 @@ public sealed record DependencyFinding(
 /// testable: repeated runs and quarantine still catch what it hides.
 /// </summary>
 /// <param name="Kind">What the classification could not see, for example <c>late-binding</c>.</param>
-/// <param name="Description">What that means, for example "Late-bound call: the classification cannot see what it calls".</param>
+/// <param name="Description">What that means, for example "Late-bound call, the classification cannot see what it calls".</param>
 /// <param name="Code">The code involved, for example <c>valor.Length</c>.</param>
 /// <param name="Location">Where it happens.</param>
 /// <param name="Via">The calls between the analyzed method and the code; empty when the method contains it directly.</param>
