@@ -69,7 +69,7 @@ The walker must start from the **block**, not the declaring syntax: in VB a meth
 | Rule | Adds |
 |---|---|
 | `clock` | `DateAndTime.Now`/`Today`/`TimeOfDay`/`Timer`/`DateString`/`TimeString`, `My.Computer.Clock` (`Microsoft.VisualBasic.Devices.Clock.*`) |
-| `filesystem` | `Microsoft.VisualBasic.FileSystem.*` (`FileOpen`, `Dir`, `Kill`, `PrintLine`, …), `My.Computer.FileSystem` (`Microsoft.VisualBasic.MyServices.FileSystemProxy.*`) |
+| `filesystem` | `Microsoft.VisualBasic.FileSystem.*` (`FileOpen`, `Dir`, `Kill`, `PrintLine`, …), `My.Computer.FileSystem` (`Microsoft.VisualBasic.MyServices.FileSystemProxy.*`) and the `Microsoft.VisualBasic.FileIO.FileSystem.*` it wraps, which any project can call |
 | `randomness` | `VBMath.Rnd`, `VBMath.Randomize` |
 | `environment` | `Interaction.Environ`, `Interaction.Command` |
 | `process` | `Interaction.Shell`, `Interaction.AppActivate` |

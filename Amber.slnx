@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/LegacyPayroll/LegacyPayroll.csproj" />
+    <Project Path="samples/LegacyPayrollVB/LegacyPayrollVB.vbproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Amber.Analysis/Amber.Analysis.csproj" />
