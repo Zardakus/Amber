@@ -11,11 +11,13 @@ internal static class TextAnalysisWriter
         var text = new StringBuilder();
         var project = Path.GetRelativePath(currentDirectory, analysis.ProjectPath).Replace('\\', '/');
         var testable = analysis.Methods.Count(m => m.Category == MethodCategory.Testable);
+        var withWarnings = analysis.Methods.Count(m => m.Warnings.Count > 0);
 
-        text.AppendLine($"Class    {analysis.ClassName}{(analysis.IsStaticClass ? " (static)" : string.Empty)}");
-        text.AppendLine($"Project  {project} ({analysis.TargetFramework})");
+        text.AppendLine($"Class    {analysis.ClassName}{Kind(analysis)}");
+        text.AppendLine($"Project  {project} ({analysis.TargetFramework}, {analysis.Language})");
         text.AppendLine();
-        text.AppendLine($"Methods: {analysis.Methods.Count} ({testable} testable, {analysis.Methods.Count - testable} not testable)");
+        var warned = withWarnings > 0 ? $"; {withWarnings} with warnings" : string.Empty;
+        text.AppendLine($"Methods: {analysis.Methods.Count} ({testable} testable, {analysis.Methods.Count - testable} not testable{warned})");
 
         foreach (var method in analysis.Methods)
         {
@@ -24,6 +26,11 @@ internal static class TextAnalysisWriter
             foreach (var finding in method.Findings)
             {
                 text.AppendLine($"                   {Describe(finding)}");
+            }
+
+            foreach (var warning in method.Warnings)
+            {
+                text.AppendLine($"                   {Describe(warning)}");
             }
         }
 
@@ -64,6 +71,18 @@ internal static class TextAnalysisWriter
         }
 
         return text.ToString();
+    }
+
+    /// <summary>A Visual Basic module is the language's static class.</summary>
+    private static string Kind(ClassAnalysis analysis) => analysis.IsStaticClass
+        ? analysis.Language == "Visual Basic" ? " (module)" : " (static)"
+        : string.Empty;
+
+    private static string Describe(AnalysisWarning warning)
+    {
+        var where = warning.Location is { } location ? $" at {location}" : string.Empty;
+        var via = warning.Via.Count > 0 ? $" (via {string.Join(" -> ", warning.Via)})" : string.Empty;
+        return $"warning {warning.Kind}: {warning.Description}: {warning.Code}{where}{via}";
     }
 
     private static string Describe(DependencyFinding finding)
