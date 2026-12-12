@@ -11,8 +11,8 @@
 
   <ItemGroup Label="CLI">
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.0" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.1" />
+    <PackageVersion Include="Microsoft.Extensions.Configuration.UserSecrets" Version="11.0.1" />
   </ItemGroup>
 
   <ItemGroup Label="Generation">
