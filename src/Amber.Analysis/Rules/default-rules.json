@@ -10,7 +10,14 @@
         { "member": "System.DateTimeOffset.Now" },
         { "member": "System.DateTimeOffset.UtcNow" },
         { "member": "System.TimeProvider.System" },
-        { "member": "System.Diagnostics.Stopwatch.*" }
+        { "member": "System.Diagnostics.Stopwatch.*" },
+        { "member": "Microsoft.VisualBasic.DateAndTime.Now" },
+        { "member": "Microsoft.VisualBasic.DateAndTime.Today" },
+        { "member": "Microsoft.VisualBasic.DateAndTime.TimeOfDay" },
+        { "member": "Microsoft.VisualBasic.DateAndTime.Timer" },
+        { "member": "Microsoft.VisualBasic.DateAndTime.DateString" },
+        { "member": "Microsoft.VisualBasic.DateAndTime.TimeString" },
+        { "member": "Microsoft.VisualBasic.Devices.Clock.*" }
       ]
     },
     {
@@ -23,7 +30,10 @@
         { "creates": "System.IO.FileStream" },
         { "creates": "System.IO.FileInfo" },
         { "creates": "System.IO.DirectoryInfo" },
-        { "creates": "System.IO.FileSystemWatcher" }
+        { "creates": "System.IO.FileSystemWatcher" },
+        { "member": "Microsoft.VisualBasic.FileSystem.*" },
+        { "member": "Microsoft.VisualBasic.FileIO.FileSystem.*" },
+        { "member": "Microsoft.VisualBasic.MyServices.FileSystemProxy.*" }
       ]
     },
     {
@@ -46,7 +56,8 @@
         { "creates": "System.Net.Sockets.TcpClient" },
         { "creates": "System.Net.Mail.SmtpClient" },
         { "member": "System.Net.WebRequest.*" },
-        { "member": "System.Net.Dns.*" }
+        { "member": "System.Net.Dns.*" },
+        { "member": "Microsoft.VisualBasic.Devices.Network.*" }
       ]
     },
     {
@@ -65,7 +76,9 @@
         { "member": "System.Environment.GetCommandLineArgs" },
         { "member": "System.Environment.GetFolderPath" },
         { "member": "System.Environment.SetEnvironmentVariable" },
-        { "member": "System.IO.Path.GetTempPath" }
+        { "member": "System.IO.Path.GetTempPath" },
+        { "member": "Microsoft.VisualBasic.Interaction.Environ" },
+        { "member": "Microsoft.VisualBasic.Interaction.Command" }
       ]
     },
     {
@@ -80,7 +93,12 @@
       "description": "Reads or writes the Windows registry",
       "patterns": [
         { "member": "Microsoft.Win32.Registry.*" },
-        { "member": "Microsoft.Win32.RegistryKey.*" }
+        { "member": "Microsoft.Win32.RegistryKey.*" },
+        { "member": "Microsoft.VisualBasic.Interaction.GetSetting" },
+        { "member": "Microsoft.VisualBasic.Interaction.SaveSetting" },
+        { "member": "Microsoft.VisualBasic.Interaction.DeleteSetting" },
+        { "member": "Microsoft.VisualBasic.Interaction.GetAllSettings" },
+        { "member": "Microsoft.VisualBasic.MyServices.RegistryProxy.*" }
       ]
     },
     {
@@ -88,7 +106,9 @@
       "description": "Starts or inspects operating system processes",
       "patterns": [
         { "member": "System.Diagnostics.Process.*" },
-        { "creates": "System.Diagnostics.Process" }
+        { "creates": "System.Diagnostics.Process" },
+        { "member": "Microsoft.VisualBasic.Interaction.Shell" },
+        { "member": "Microsoft.VisualBasic.Interaction.AppActivate" }
       ]
     },
     {
@@ -99,7 +119,9 @@
         { "member": "System.Random.Shared" },
         { "member": "System.Guid.NewGuid" },
         { "member": "System.IO.Path.GetRandomFileName" },
-        { "member": "System.Security.Cryptography.RandomNumberGenerator.*" }
+        { "member": "System.Security.Cryptography.RandomNumberGenerator.*" },
+        { "member": "Microsoft.VisualBasic.VBMath.Rnd" },
+        { "member": "Microsoft.VisualBasic.VBMath.Randomize" }
       ]
     },
     {
@@ -120,6 +142,22 @@
         { "member": "System.Console.ReadLine" },
         { "member": "System.Console.ReadKey" },
         { "member": "System.Console.In" }
+      ]
+    },
+    {
+      "id": "user-input",
+      "description": "Waits for a person to answer a dialog",
+      "patterns": [
+        { "member": "Microsoft.VisualBasic.Interaction.MsgBox" },
+        { "member": "Microsoft.VisualBasic.Interaction.InputBox" }
+      ]
+    },
+    {
+      "id": "com",
+      "description": "Starts or attaches to a COM server",
+      "patterns": [
+        { "member": "Microsoft.VisualBasic.Interaction.CreateObject" },
+        { "member": "Microsoft.VisualBasic.Interaction.GetObject" }
       ]
     }
   ]

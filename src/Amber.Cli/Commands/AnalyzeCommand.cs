@@ -4,19 +4,19 @@ using Amber.Cli.Output;
 
 namespace Amber.Cli.Commands;
 
-/// <summary><c>amber analyze</c>: classify a class's methods and show the prompt context, without calling an LLM.</summary>
+/// <summary><c>amber analyze</c>: classify a class's (or module's) methods and show the prompt context, without calling an LLM.</summary>
 internal static class AnalyzeCommand
 {
     public static Command Create()
     {
         var project = new Option<FileInfo>("--project", "-p")
         {
-            Description = "Path to the target .csproj (SDK-style, .NET 8 or later).",
+            Description = "Path to the target .csproj or .vbproj (SDK-style, .NET 8 or later).",
             Required = true,
         };
         var className = new Option<string>("--class", "-c")
         {
-            Description = "Full name of the class to analyze, for example MyApp.Billing.InvoiceCalculator.",
+            Description = "Full name of the class or Visual Basic module to analyze, for example MyApp.Billing.InvoiceCalculator. In Visual Basic, include the root namespace.",
             Required = true,
         };
         var method = new Option<string?>("--method", "-m")

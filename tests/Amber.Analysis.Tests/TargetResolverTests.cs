@@ -72,4 +72,49 @@ public class TargetResolverTests
 
         Assert.Contains("has no public methods", exception.Message, StringComparison.Ordinal);
     }
+
+    private const string VisualBasicSource = """
+        Namespace Folha
+            Public Module FuncoesFolha
+                Public Function Dobro(x As Integer) As Integer
+                    Return x * 2
+                End Function
+            End Module
+
+            Public Structure Valor
+                Public Function Centavos() As Integer
+                    Return 0
+                End Function
+            End Structure
+        End Namespace
+        """;
+
+    [Fact]
+    public void VisualBasicModule_IsFoundByItsFullNameWithTheRootNamespace()
+    {
+        var analysis = TestCompilation.AnalyzeVisualBasic("App.Folha.FuncoesFolha", VisualBasicSource);
+
+        Assert.Equal("App.Folha.FuncoesFolha", analysis.ClassName);
+        Assert.True(analysis.IsStaticClass);
+        Assert.Equal("Dobro", Assert.Single(analysis.Methods).Name);
+    }
+
+    [Fact]
+    public void VisualBasicNameWithoutTheRootNamespace_SuggestsTheFullName()
+    {
+        var exception = Assert.Throws<AmberAnalysisException>(() =>
+            TestCompilation.AnalyzeVisualBasic("Folha.FuncoesFolha", VisualBasicSource));
+
+        Assert.Contains("Did you mean: App.Folha.FuncoesFolha?", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("root namespace 'App'", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void VisualBasicStructure_IsRejected()
+    {
+        var exception = Assert.Throws<AmberAnalysisException>(() =>
+            TestCompilation.AnalyzeVisualBasic("App.Folha.Valor", VisualBasicSource));
+
+        Assert.Contains("is a struct, not a class or module", exception.Message, StringComparison.Ordinal);
+    }
 }
