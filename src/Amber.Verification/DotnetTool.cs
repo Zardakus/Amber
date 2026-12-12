@@ -1,3 +1,5 @@
+using System.Xml;
+using System.Xml.Linq;
 using Amber.Analysis.Loading;
 
 namespace Amber.Verification;
@@ -16,8 +18,8 @@ internal static class DotnetTool
         string packageId, string version, string command, CancellationToken cancellationToken)
     {
         var directory = Path.Combine(Path.GetTempPath(), "amber", "tools", $"{packageId}-{version}");
-        var executable = Path.Combine(directory, OperatingSystem.IsWindows() ? $"{command}.exe" : command);
-        if (File.Exists(executable))
+        var executable = Executable(directory, command);
+        if (IsInstalled(directory, packageId, version, command))
         {
             return (executable, null);
         }
@@ -25,9 +27,23 @@ internal static class DotnetTool
         // Parallel runs (or tests) would otherwise install into the same folder at once.
         using (await TargetBuildLock.AcquireNamedAsync($"install-{packageId}", cancellationToken).ConfigureAwait(false))
         {
-            if (File.Exists(executable))
+            if (IsInstalled(directory, packageId, version, command))
             {
                 return (executable, null);
+            }
+
+            // Whatever is left there is a broken install. dotnet tool install will not repair it (a leftover shim
+            // "conflicts with an existing command"), so start over.
+            if (Directory.Exists(directory))
+            {
+                try
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return (null, $"{packageId} {version} is incomplete in {directory} and could not be removed: {e.Message}");
+                }
             }
 
             var install = await ProcessRunner.RunAsync(
@@ -36,9 +52,38 @@ internal static class DotnetTool
                 Path.GetTempPath(),
                 cancellationToken).ConfigureAwait(false);
 
-            return File.Exists(executable)
+            return IsInstalled(directory, packageId, version, command)
                 ? (executable, null)
                 : (null, $"{packageId} {version} could not be installed: {LastLine(install)}");
+        }
+    }
+
+    /// <summary>
+    /// Whether the tool installed in <paramref name="directory"/> can run. The shim alone does not say so: a temp
+    /// cleanup can empty the store the shim starts the tool from and leave the shim behind. So every entry point the
+    /// package declares for <paramref name="command"/> (one per target framework) must still be in the store.
+    /// </summary>
+    internal static bool IsInstalled(string directory, string packageId, string version, string command)
+    {
+        // dotnet tool install keeps the package in .store/<id>/<version>/<id>/<version>, with id and version lowercase.
+        var id = packageId.ToLowerInvariant();
+        var normalizedVersion = version.ToLowerInvariant();
+        var tools = Path.Combine(directory, ".store", id, normalizedVersion, id, normalizedVersion, "tools");
+        if (!File.Exists(Executable(directory, command)) || !Directory.Exists(tools))
+        {
+            return false;
+        }
+
+        try
+        {
+            var settings = Directory.GetFiles(tools, "DotnetToolSettings.xml", SearchOption.AllDirectories);
+            return settings.Length > 0 && settings.All(file => EntryPointExists(file, command));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException)
+        {
+            // Files went away while reading (another run repairing the folder) or are damaged: InstallAsync checks
+            // again under the lock, and reinstalls if it is still broken.
+            return false;
         }
     }
 
@@ -46,4 +91,16 @@ internal static class DotnetTool
         (result.StandardError + "\n" + result.StandardOutput).Trim().Split('\n').LastOrDefault()?.Trim() is { Length: > 0 } line
             ? line
             : "no output";
+
+    private static string Executable(string directory, string command) =>
+        Path.Combine(directory, OperatingSystem.IsWindows() ? $"{command}.exe" : command);
+
+    private static bool EntryPointExists(string settingsFile, string command)
+    {
+        var entryPoint = XDocument.Load(settingsFile).Descendants("Command")
+            .FirstOrDefault(c => (string?)c.Attribute("Name") == command)?
+            .Attribute("EntryPoint")?.Value;
+
+        return entryPoint is { Length: > 0 } && File.Exists(Path.Combine(Path.GetDirectoryName(settingsFile)!, entryPoint));
+    }
 }
