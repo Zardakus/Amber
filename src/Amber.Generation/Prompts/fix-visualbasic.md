@@ -1,0 +1,1 @@
+The code under test is Visual Basic, so a test that does not compile usually calls it the Visual Basic way. Write each call as "the class as C# sees it" shows it: `get_Nome(i)` and `set_Nome(i, value)` for a property with parameters, `ref` for a `ByRef` parameter, the module's name before a module's members, and the casing of the C# view.

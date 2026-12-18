@@ -114,6 +114,60 @@ public class ReportTests
     }
 
     [Fact]
+    public void VisualBasic_NamesTheLanguage_ListsWarnings_AndExplainsTheSkippedMutation()
+    {
+        var result = Result();
+        var warning = new AnalysisWarning(
+            "late-binding", "Late-bound call, the classification cannot see what it calls", "documento.Length", new SourceLocation("Cadastro/CadastroDependentes.vb", 56), []);
+        var analysis = result.Analysis with
+        {
+            Methods =
+            [
+                new MethodAnalysis("TamanhoDoDocumento", "Public Function TamanhoDoDocumento(documento As Object) As Integer", false, MethodCategory.Testable, [])
+                {
+                    Warnings = [warning],
+                },
+            ],
+            Language = "Visual Basic",
+        };
+        var report = RunReport.From(
+            Request() with { Mutation = true },
+            result with { Analysis = analysis, MutationProblem = MutationRunner.VisualBasicSkipped },
+            s_at);
+
+        var markdown = MarkdownReportWriter.Write(report);
+        using var json = JsonDocument.Parse(JsonReportWriter.Write(report));
+
+        Assert.Contains("target framework `net10.0`, Visual Basic code under test.", markdown, StringComparison.Ordinal);
+        Assert.Contains("| Method | Testable | Why not | Warnings |", markdown, StringComparison.Ordinal);
+        Assert.Contains(
+            "| `Public Function TamanhoDoDocumento(documento As Object) As Integer` | yes |  | late-binding: `documento.Length` at `Cadastro/CadastroDependentes.vb:56` |",
+            markdown,
+            StringComparison.Ordinal);
+        Assert.Contains("| Mutation score | not available: Stryker.NET mutates C# and F# only, so it was skipped for Visual Basic", markdown, StringComparison.Ordinal);
+
+        Assert.Equal(2, json.RootElement.GetProperty("schemaVersion").GetInt32());
+        Assert.Equal("Visual Basic", json.RootElement.GetProperty("language").GetString());
+        var serialized = json.RootElement.GetProperty("methods")[0].GetProperty("warnings")[0];
+        Assert.Equal("late-binding", serialized.GetProperty("kind").GetString());
+        Assert.Equal("documento.Length", serialized.GetProperty("code").GetString());
+        Assert.Equal(MutationRunner.VisualBasicSkipped, json.RootElement.GetProperty("mutationProblem").GetString());
+    }
+
+    [Fact]
+    public void CSharp_NamesTheLanguage_AndHasNoWarningsColumnWithoutWarnings()
+    {
+        var report = RunReport.From(Request(), Result(), s_at);
+
+        var markdown = MarkdownReportWriter.Write(report);
+        using var json = JsonDocument.Parse(JsonReportWriter.Write(report));
+
+        Assert.Contains("target framework `net10.0`, C# code under test.", markdown, StringComparison.Ordinal);
+        Assert.Contains("| Method | Testable | Why not |\n|---|---|---|\n", markdown, StringComparison.Ordinal);
+        Assert.Equal("C#", json.RootElement.GetProperty("language").GetString());
+    }
+
+    [Fact]
     public async Task Files_AreNamedAfterTheTestClass()
     {
         var directory = Path.Combine(Path.GetTempPath(), "amber-report-tests", Guid.NewGuid().ToString("N"));

@@ -269,6 +269,72 @@ public class VisualBasicClassifierTests
     }
 
     [Fact]
+    public void MySettings_IsConfiguration_ThroughTheDesignerGeneratedClass()
+    {
+        // My.Settings is the Settings designer's MySettings, generated into the project's source: its properties
+        // read ApplicationSettingsBase's default property. The type comes from a package on .NET 10, so it's declared here.
+        var analysis = TestCompilation.AnalyzeVisualBasic("App.Calculadora", """
+            Namespace Global.System.Configuration
+                Public MustInherit Class ApplicationSettingsBase
+                    Default Public Property Item(propertyName As String) As Object
+                        Get
+                            Return Nothing
+                        End Get
+                        Set(value As Object)
+                        End Set
+                    End Property
+
+                    Public Shared Function Synchronized(settings As ApplicationSettingsBase) As ApplicationSettingsBase
+                        Return settings
+                    End Function
+                End Class
+            End Namespace
+
+            Namespace My
+                Partial Friend NotInheritable Class MySettings
+                    Inherits Global.System.Configuration.ApplicationSettingsBase
+
+                    Private Shared defaultInstance As MySettings = CType(Global.System.Configuration.ApplicationSettingsBase.Synchronized(New MySettings()), MySettings)
+
+                    Public Shared ReadOnly Property [Default]() As MySettings
+                        Get
+                            Return defaultInstance
+                        End Get
+                    End Property
+
+                    Public ReadOnly Property Taxa() As Decimal
+                        Get
+                            Return CType(Me("Taxa"), Decimal)
+                        End Get
+                    End Property
+                End Class
+
+                <Global.Microsoft.VisualBasic.HideModuleName()>
+                Friend Module MySettingsProperty
+                    Friend ReadOnly Property Settings() As Global.App.My.MySettings
+                        Get
+                            Return Global.App.My.MySettings.Default
+                        End Get
+                    End Property
+                End Module
+            End Namespace
+
+            Public Class Calculadora
+                Public Function Desconto(valor As Decimal) As Decimal
+                    Return valor * My.Settings.Taxa
+                End Function
+            End Class
+            """);
+
+        var method = analysis.Method("Desconto");
+        Assert.Equal(MethodCategory.NotTestable, method.Category);
+        var finding = Assert.Single(method.Findings);
+        Assert.Equal("configuration", finding.RuleId);
+        Assert.Equal("ApplicationSettingsBase.Item", finding.Symbol);
+        Assert.Equal(["Taxa"], finding.Via);
+    }
+
+    [Fact]
     public void CSharpCallingIntoAVisualBasicProject_IsFollowedIntoTheVbSource()
     {
         // A C# project sees a referenced Visual Basic project as metadata, as MSBuildWorkspace builds it:

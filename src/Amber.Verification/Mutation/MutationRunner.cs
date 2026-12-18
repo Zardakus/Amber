@@ -14,12 +14,33 @@ public static class MutationRunner
 {
     public const string StrykerVersion = "5.2.0";
 
+    /// <summary>
+    /// Why a Visual Basic class gets no mutation score. Stryker.NET mutates C# and F# only, and its maintainers don't
+    /// plan Visual Basic support; the issue also reports a crash on solutions that contain a <c>.vbproj</c>.
+    /// </summary>
+    public const string VisualBasicSkipped =
+        "Stryker.NET mutates C# and F# only, so it was skipped for Visual Basic (https://github.com/stryker-mutator/stryker-net/issues/3666)";
+
+    /// <summary>Whether Stryker.NET can mutate code in this language, as Roslyn names it.</summary>
+    public static bool Supports(string language) => language != "Visual Basic";
+
     /// <param name="targetProjectPath">The project under test (the sandbox references it).</param>
     /// <param name="targetFramework">Passed explicitly: Stryker can't read a TFM set in a Directory.Build.props.</param>
+    /// <param name="language">The target's language, as Roslyn names it. Visual Basic is skipped without running Stryker.</param>
     /// <param name="declarations">Where the target class is declared; only that code is mutated.</param>
     public static async Task<MutationOutcome> RunAsync(
-        Sandbox sandbox, string targetProjectPath, string targetFramework, IReadOnlyList<SourceSpan> declarations, CancellationToken cancellationToken)
+        Sandbox sandbox,
+        string targetProjectPath,
+        string targetFramework,
+        string language,
+        IReadOnlyList<SourceSpan> declarations,
+        CancellationToken cancellationToken)
     {
+        if (!Supports(language))
+        {
+            return new MutationOutcome(null, VisualBasicSkipped);
+        }
+
         var stryker = await DotnetTool.InstallAsync("dotnet-stryker", StrykerVersion, "dotnet-stryker", cancellationToken).ConfigureAwait(false);
         if (stryker.Path is null)
         {

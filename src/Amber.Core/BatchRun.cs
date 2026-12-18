@@ -242,7 +242,7 @@ internal sealed class BatchRun(
     {
         _fixRounds++;
         progress?.Report($"  Fix round {_fixRounds}: asking the model to fix {toFix.Count} test(s)...");
-        _conversation.Add(FixPromptBuilder.Build(toFix));
+        _conversation.Add(FixPromptBuilder.Build(toFix, target.Result.Language));
 
         var (reply, error) = await AskAsync(cancellationToken).ConfigureAwait(false);
         var code = reply is null ? null : GeneratedTestFile.ExtractCode(reply.Text);

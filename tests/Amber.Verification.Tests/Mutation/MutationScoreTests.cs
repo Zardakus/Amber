@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Amber.Analysis;
+using Amber.Verification;
 using Amber.Verification.Mutation;
 
 namespace Amber.Verification.Tests.Mutation;
@@ -119,5 +120,20 @@ public class MutationScoreTests
         Assert.Equal("net10.0", arguments[arguments.IndexOf("--target-framework") + 1]);
         Assert.Equal(["**/Folha/Calc.cs{120..980}", "**/Folha/Calc.Partial.cs{0..40}"], arguments.Where((_, i) => i > 0 && arguments[i - 1] == "--mutate"));
         Assert.Equal("0", arguments[arguments.IndexOf("--break-at") + 1]);
+    }
+
+    [Fact]
+    public async Task VisualBasic_IsSkipped_WithoutInstallingOrRunningStryker()
+    {
+        var project = Path.Combine(Path.GetTempPath(), "app", "App.vbproj");
+        using var sandbox = Sandbox.Create(project, "net10.0");
+
+        var outcome = await MutationRunner.RunAsync(sandbox, project, "net10.0", "Visual Basic", [], TestContext.Current.CancellationToken);
+
+        Assert.Null(outcome.Score);
+        Assert.Equal(MutationRunner.VisualBasicSkipped, outcome.Problem);
+        Assert.Contains("stryker-net/issues/3666", outcome.Problem, StringComparison.Ordinal);
+        Assert.False(MutationRunner.Supports("Visual Basic"));
+        Assert.True(MutationRunner.Supports("C#"));
     }
 }

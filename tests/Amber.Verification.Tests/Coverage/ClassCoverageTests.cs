@@ -63,4 +63,87 @@ public class ClassCoverageTests
     {
         Assert.Null(ClassCoverage.FromCoverletJson(Report, "App.Other")!.BranchRate);
     }
+
+    /// <summary>
+    /// What coverlet reports for Visual Basic: lambdas in <c>_Closure$__</c> classes, or as <c>_Lambda$__</c> methods of
+    /// the class when they use <c>Me</c>, and iterators in <c>VB$StateMachine_</c> classes. Only the state machine
+    /// carries its method's name. Here <c>Contar</c> has two overloads, each with a lambda.
+    /// </summary>
+    private const string VisualBasicReport = """
+        {
+          "LegacyPayrollVB.dll": {
+            "C:\\src\\Folha.vb": {
+              "App.Folha": {
+                "System.Int32 App.Folha::Contar(System.Collections.Generic.List`1<System.Int32>)": {
+                  "Lines": { "5": 1, "6": 1, "9": 1 },
+                  "Branches": []
+                },
+                "System.Int32 App.Folha::Contar(System.Int32[])": {
+                  "Lines": { "11": 1, "12": 1, "14": 1 },
+                  "Branches": []
+                },
+                "System.Boolean App.Folha::_Lambda$__3-0(System.Int32)": {
+                  "Lines": { "13": 0 },
+                  "Branches": []
+                },
+                "System.Collections.Generic.IEnumerable`1<System.Int32> App.Folha::Listar()": {
+                  "Lines": { "17": 1 },
+                  "Branches": []
+                }
+              },
+              "App.Folha/_Closure$__": {
+                "System.Boolean App.Folha/_Closure$__::_Lambda$__1-0(System.Int32)": {
+                  "Lines": { "7": 2, "8": 2 },
+                  "Branches": [ { "Line": 7, "Hits": 2 }, { "Line": 7, "Hits": 0 } ]
+                }
+              },
+              "App.Folha/VB$StateMachine_4_Listar": {
+                "System.Boolean App.Folha/VB$StateMachine_4_Listar::MoveNext()": {
+                  "Lines": { "18": 1, "19": 0 },
+                  "Branches": []
+                }
+              },
+              "App.Folha/Interna": {
+                "System.Int32 App.Folha/Interna::Valor()": {
+                  "Lines": { "30": 1 },
+                  "Branches": []
+                }
+              }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void VisualBasicLambdas_FoldIntoTheMethodWhoseLinesEncloseThem()
+    {
+        var coverage = ClassCoverage.FromCoverletJson(VisualBasicReport, "App.Folha");
+
+        Assert.NotNull(coverage);
+        Assert.Equal(
+            ["Contar(System.Collections.Generic.List`1<System.Int32>)", "Contar(System.Int32[])", "Listar()"],
+            coverage.Methods.Select(m => m.Method));
+
+        var list = coverage.Methods[0];
+        Assert.Equal((5, 5, 1, 2), (list.CoveredLines, list.TotalLines, list.CoveredBranches, list.TotalBranches));
+        var array = coverage.Methods[1];
+        Assert.Equal((3, 4), (array.CoveredLines, array.TotalLines));
+    }
+
+    [Fact]
+    public void VisualBasicStateMachine_FoldsIntoItsMethodByName()
+    {
+        var listar = Assert.Single(ClassCoverage.FromCoverletJson(VisualBasicReport, "App.Folha")!.Methods, m => m.Method == "Listar()");
+
+        Assert.Equal((2, 3), (listar.CoveredLines, listar.TotalLines));
+    }
+
+    [Fact]
+    public void NestedClassesWrittenInTheSource_AreNotPartOfTheClass()
+    {
+        var coverage = ClassCoverage.FromCoverletJson(VisualBasicReport, "App.Folha")!;
+
+        Assert.Equal(12, coverage.TotalLines);
+        Assert.DoesNotContain(coverage.Methods, m => m.Method.StartsWith("Valor", StringComparison.Ordinal));
+    }
 }
