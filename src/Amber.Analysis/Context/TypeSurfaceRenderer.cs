@@ -1,11 +1,13 @@
 using System.Text;
 using Microsoft.CodeAnalysis;
+using CSharpDisplay = Microsoft.CodeAnalysis.CSharp.SymbolDisplay;
 
 namespace Amber.Analysis.Context;
 
 /// <summary>
 /// Renders what a test needs to know to build or mock a type, without any method bodies:
 /// public constructors and settable properties for classes, every member for interfaces, values for enums.
+/// Always in C#, the language of the tests, also for a type written in Visual Basic (see <see cref="CSharpApiRenderer"/>).
 /// </summary>
 internal static class TypeSurfaceRenderer
 {
@@ -14,7 +16,7 @@ internal static class TypeSurfaceRenderer
         var builder = new StringBuilder();
         if (!type.ContainingNamespace.IsGlobalNamespace)
         {
-            builder.Append("// namespace ").Append(type.ContainingNamespace.ToDisplayString()).Append('\n');
+            builder.Append("// namespace ").Append(CSharpDisplay.ToDisplayString(type.ContainingNamespace)).Append('\n');
         }
 
         var kind = type.TypeKind switch
@@ -42,10 +44,21 @@ internal static class TypeSurfaceRenderer
 
     private static string RenderInterface(INamedTypeSymbol type, StringBuilder builder)
     {
-        builder.Append("public interface ").Append(type.ToDisplayString(SymbolNames.ShortType)).Append('\n').Append("{\n");
+        builder.Append("public interface ").Append(CSharpApiRenderer.Type(type)).Append('\n').Append("{\n");
         foreach (var member in type.GetMembers().Where(m => !m.IsImplicitlyDeclared && IsInterfaceMember(m)))
         {
-            builder.Append("    ").Append(member.ToDisplayString(SymbolNames.Signature)).Append(member is IPropertySymbol ? "\n" : ";\n");
+            if (member is IPropertySymbol property && CSharpApiRenderer.HasAccessorMethodsOnly(property))
+            {
+                // A Visual Basic property with parameters: C# implements and configures its accessor methods.
+                foreach (var accessor in new[] { property.GetMethod, property.SetMethod }.OfType<IMethodSymbol>())
+                {
+                    builder.Append("    ").Append(CSharpApiRenderer.AccessorMethod(accessor)).Append(";\n");
+                }
+
+                continue;
+            }
+
+            builder.Append("    ").Append(CSharpApiRenderer.Signature(member)).Append(member is IPropertySymbol ? "\n" : ";\n");
         }
 
         builder.Append("}\n");
@@ -56,9 +69,9 @@ internal static class TypeSurfaceRenderer
     {
         var invoke = type.DelegateInvokeMethod!;
         builder.Append("public delegate ")
-            .Append(invoke.ReturnType.ToDisplayString(SymbolNames.ShortType)).Append(' ')
+            .Append(CSharpApiRenderer.Type(invoke.ReturnType)).Append(' ')
             .Append(type.Name).Append('(')
-            .Append(string.Join(", ", invoke.Parameters.Select(p => $"{p.Type.ToDisplayString(SymbolNames.ShortType)} {p.Name}")))
+            .Append(string.Join(", ", invoke.Parameters.Select(p => $"{CSharpApiRenderer.Type(p.Type)} {p.Name}")))
             .Append(");\n");
         return "delegate";
     }
@@ -73,19 +86,20 @@ internal static class TypeSurfaceRenderer
             _ => "class",
         };
 
-        var modifiers = type.IsStatic ? "static " : type.IsAbstract ? "abstract " : string.Empty;
+        // A Visual Basic module is a static class to C#, although Roslyn doesn't report it as static.
+        var modifiers = type.IsStatic || type.TypeKind == TypeKind.Module ? "static " : type.IsAbstract ? "abstract " : string.Empty;
         builder.Append("public ").Append(modifiers).Append(kind).Append(' ')
-            .Append(type.ToDisplayString(SymbolNames.ShortType));
+            .Append(CSharpApiRenderer.Type(type));
         if (type.BaseType is { SpecialType: not SpecialType.System_Object and not SpecialType.System_ValueType } baseType)
         {
-            builder.Append(" : ").Append(baseType.ToDisplayString(SymbolNames.ShortType));
+            builder.Append(" : ").Append(CSharpApiRenderer.Type(baseType));
         }
 
         builder.Append('\n').Append("{\n");
 
         foreach (var constructor in type.InstanceConstructors.Where(c => c.DeclaredAccessibility == Accessibility.Public))
         {
-            var parameters = string.Join(", ", constructor.Parameters.Select(p => $"{p.Type.ToDisplayString(SymbolNames.ShortType)} {p.Name}"));
+            var parameters = string.Join(", ", constructor.Parameters.Select(p => $"{CSharpApiRenderer.Type(p.Type)} {p.Name}"));
             builder.Append("    public ").Append(type.Name).Append('(').Append(parameters).Append(");\n");
         }
 
@@ -93,13 +107,14 @@ internal static class TypeSurfaceRenderer
         {
             switch (member)
             {
-                case IPropertySymbol { DeclaredAccessibility: Accessibility.Public, IsStatic: false, IsIndexer: false } property:
+                // A Visual Basic property with parameters is no property to C#, and nothing a test sets to build the type.
+                case IPropertySymbol { DeclaredAccessibility: Accessibility.Public, IsStatic: false, IsIndexer: false, Parameters.IsEmpty: true } property:
                     builder.Append("    ").Append(RenderProperty(property)).Append('\n');
                     break;
                 case IFieldSymbol { DeclaredAccessibility: Accessibility.Public, IsStatic: false, IsImplicitlyDeclared: false } field:
                     builder.Append("    public ")
                         .Append(field.IsReadOnly ? "readonly " : string.Empty)
-                        .Append(field.Type.ToDisplayString(SymbolNames.ShortType)).Append(' ')
+                        .Append(CSharpApiRenderer.Type(field.Type)).Append(' ')
                         .Append(field.Name).Append(";\n");
                     break;
             }
@@ -112,19 +127,8 @@ internal static class TypeSurfaceRenderer
     /// <summary>Only the accessors a test can use: <c>{ get; }</c>, <c>{ get; set; }</c>, <c>{ get; init; }</c>.</summary>
     private static string RenderProperty(IPropertySymbol property)
     {
-        var accessors = new List<string>();
-        if (property.GetMethod is { DeclaredAccessibility: Accessibility.Public })
-        {
-            accessors.Add("get;");
-        }
-
-        if (property.SetMethod is { DeclaredAccessibility: Accessibility.Public } setter)
-        {
-            accessors.Add(setter.IsInitOnly ? "init;" : "set;");
-        }
-
         var required = property.IsRequired ? "required " : string.Empty;
-        return $"public {required}{property.Type.ToDisplayString(SymbolNames.ShortType)} {property.Name} {{ {string.Join(' ', accessors)} }}";
+        return $"public {required}{CSharpApiRenderer.Type(property.Type)} {property.Name} {{ {CSharpApiRenderer.Accessors(property)} }}";
     }
 
     private static bool IsInterfaceMember(ISymbol member) =>

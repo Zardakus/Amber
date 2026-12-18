@@ -87,15 +87,15 @@ public sealed class ClassAnalyzer
             targetFramework,
             SymbolNames.FullName(type),
             IsStaticClass(type),
-            ConstructorDependencies(type),
+            ConstructorDependencies(type, t => t.ToDisplayString(SymbolNames.ShortType)),
             construction.Findings,
             analyses,
-            testable.Count > 0 ? ContextBuilder.Build(type, testable) : null)
+            testable.Count > 0 ? ContextBuilder.Build(type, testable, target.Options) : null)
         {
             Language = target.Language,
         };
 
-        return new AnalyzedClass(result, type, testable);
+        return new AnalyzedClass(result, type, testable, target.Options);
     }
 
     /// <summary>
@@ -174,11 +174,12 @@ public sealed class ClassAnalyzer
         }
     }
 
-    private static IReadOnlyList<ConstructorDependency> ConstructorDependencies(INamedTypeSymbol type) =>
+    /// <param name="typeName">Names a parameter's type: in the class's own language for the report, in C# for the prompt.</param>
+    internal static IReadOnlyList<ConstructorDependency> ConstructorDependencies(INamedTypeSymbol type, Func<ITypeSymbol, string> typeName) =>
         type.InstanceConstructors
             .Where(c => c.DeclaredAccessibility == Accessibility.Public)
             .SelectMany(c => c.Parameters)
-            .Select(p => new ConstructorDependency(p.Name, p.Type.ToDisplayString(SymbolNames.ShortType), KindOf(p.Type)))
+            .Select(p => new ConstructorDependency(p.Name, typeName(p.Type), KindOf(p.Type)))
             .DistinctBy(d => (d.ParameterName, d.TypeName))
             .ToList();
 

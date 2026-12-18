@@ -27,5 +27,6 @@ It uses no `My.Computer`: that only exists in Windows Forms projects, and the sa
 | `GeradorMatricula` | `GerarSenhaProvisoria`, `GerarProtocolo` | Not testable | `Randomize`/`Rnd`, `Guid.NewGuid` |
 | `GeradorMatricula` | `GerarMatricula` | Testable statically, then **quarantined** at run time | `String.GetHashCode()` changes between processes |
 | `FuncoesFolha` (`Module`) | `ArredondarValor`, `AcumularDesconto`, `MinutosParaHoras`, `ContarDiasUteis` | Testable | Module functions, `ByRef` and `Optional` parameters, `/` as `Double` division, `CInt` |
+| `FuncoesFolha` (`Module`) | `SomarAcimaDe` | Testable | A lambda (`Function(v)`), which compiles to a `_Closure$__` class: coverage counts it in its method by source lines |
 | `CadastroDependentes` | `Adicionar`, `Quantidade`, `ContarMenoresDe` | Testable | A default property (`Item`) and a parameterized one (`Idade`) |
 | `CadastroDependentes` | `TamanhoDoDocumento` | Testable, **with a warning** | `documento.Length` on an `Object` is late-bound: the analysis can't see what it calls |

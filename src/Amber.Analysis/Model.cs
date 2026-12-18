@@ -78,12 +78,26 @@ public sealed record MethodAnalysis(
 public sealed record TypeSurface(string FullName, string Kind, string Source);
 
 /// <summary>Everything the prompt needs about the target class for a batch of methods.</summary>
-/// <param name="ClassSource">The class with full bodies for the batch's methods and signatures only for the rest.</param>
-/// <param name="ReferencedTypes">The construction surface of source types the batch's methods use, one level deep.</param>
+/// <param name="ClassSource">
+/// The class with full bodies for the batch's methods and signatures only for the rest, in its own language
+/// (see <see cref="Language"/>).
+/// </param>
+/// <param name="ReferencedTypes">The construction surface of source types the batch's methods use, one level deep, in C#.</param>
 public sealed record GenerationContext(
     IReadOnlyList<string> MethodNames,
     string ClassSource,
-    IReadOnlyList<TypeSurface> ReferencedTypes);
+    IReadOnlyList<TypeSurface> ReferencedTypes)
+{
+    /// <summary>The language <see cref="ClassSource"/> is written in, as Roslyn names it: <c>C#</c> or <c>Visual Basic</c>.</summary>
+    public string Language { get; init; } = "C#";
+
+    /// <summary>
+    /// For a Visual Basic class, its public API as C# sees it, which is what the (C#) tests call: a module as a
+    /// static class, <c>ByRef</c> as <c>ref</c>, a property with parameters as its <c>get_</c>/<c>set_</c> methods.
+    /// Null for a C# class, whose source already is that view.
+    /// </summary>
+    public string? CSharpView { get; init; }
+}
 
 /// <param name="IsStaticClass">A C# <c>static class</c> or a Visual Basic <c>Module</c>: no instance, every member is static.</param>
 public sealed record ClassAnalysis(

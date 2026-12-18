@@ -11,12 +11,14 @@ public sealed class AnalyzedClass
 {
     private readonly INamedTypeSymbol _type;
     private readonly IReadOnlyList<IMethodSymbol> _testable;
+    private readonly CompilationOptions? _options;
 
-    internal AnalyzedClass(ClassAnalysis result, INamedTypeSymbol type, IReadOnlyList<IMethodSymbol> testable)
+    internal AnalyzedClass(ClassAnalysis result, INamedTypeSymbol type, IReadOnlyList<IMethodSymbol> testable, CompilationOptions? options = null)
     {
         Result = result;
         _type = type;
         _testable = testable;
+        _options = options;
     }
 
     public ClassAnalysis Result { get; }
@@ -34,6 +36,16 @@ public sealed class AnalyzedClass
             .Select(block => new SourceSpan(block.SyntaxTree.FilePath, block.Span.Start, block.Span.End))
             .ToList();
 
+    /// <summary>
+    /// The public constructors' parameters as the tests see them, with C# type names: <c>string</c> for a Visual Basic
+    /// <c>String</c>, <c>IList&lt;Funcionario&gt;</c> for <c>IList(Of Funcionario)</c>. For a C# class, the same as
+    /// <see cref="ClassAnalysis.ConstructorDependencies"/>.
+    /// </summary>
+    public IReadOnlyList<ConstructorDependency> TestConstructorDependencies =>
+        _type.Language == LanguageNames.CSharp
+            ? Result.ConstructorDependencies
+            : ClassAnalyzer.ConstructorDependencies(_type, CSharpApiRenderer.Type);
+
     /// <summary>The names of the testable methods, in source order and without duplicates (overloads share a name).</summary>
     public IReadOnlyList<string> TestableMethodNames => _testable.Select(m => m.Name).Distinct().ToList();
 
@@ -46,6 +58,6 @@ public sealed class AnalyzedClass
             throw new ArgumentException("None of the given methods is testable.", nameof(methodNames));
         }
 
-        return ContextBuilder.Build(_type, batch);
+        return ContextBuilder.Build(_type, batch, _options);
     }
 }

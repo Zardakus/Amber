@@ -8,6 +8,8 @@ internal static class Repository
 
     public static string LegacyPayroll => Path.Combine(Root, "samples", "LegacyPayroll", "LegacyPayroll.csproj");
 
+    public static string LegacyPayrollVB => Path.Combine(Root, "samples", "LegacyPayrollVB", "LegacyPayrollVB.vbproj");
+
     public static string Recordings => Path.Combine(Root, "tests", "recordings");
 
     private static string FindRoot()

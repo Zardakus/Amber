@@ -102,7 +102,7 @@ internal static class TextGenerateWriter
     {
         var notTestable = analysis.Methods.Where(m => m.Category == MethodCategory.NotTestable).ToList();
         text.AppendLine();
-        text.AppendLine($"Class    {analysis.ClassName}");
+        text.AppendLine(analysis.Language == "C#" ? $"Class    {analysis.ClassName}" : $"Class    {analysis.ClassName} ({analysis.Language}; the tests are C#)");
         text.AppendLine($"Methods  {analysis.Methods.Count} ({analysis.Methods.Count - notTestable.Count} testable, {notTestable.Count} not testable)");
         foreach (var method in notTestable)
         {

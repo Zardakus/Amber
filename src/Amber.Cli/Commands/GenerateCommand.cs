@@ -16,12 +16,12 @@ internal static class GenerateCommand
     {
         var project = new Option<FileInfo>("--project", "-p")
         {
-            Description = "Path to the target .csproj (SDK-style, .NET 8 or later).",
+            Description = "Path to the target .csproj or .vbproj (SDK-style, .NET 8 or later). The tests are C# either way.",
             Required = true,
         };
         var className = new Option<string>("--class", "-c")
         {
-            Description = "Full name of the class to test, for example MyApp.Billing.InvoiceCalculator.",
+            Description = "Full name of the class or Visual Basic module to test, for example MyApp.Billing.InvoiceCalculator. In Visual Basic, include the root namespace.",
             Required = true,
         };
         var method = new Option<string?>("--method", "-m")

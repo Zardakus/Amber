@@ -18,7 +18,7 @@ public static class MarkdownReportWriter
         md.Append("# Amber report: `").Append(report.ClassName).Append("`\n\n");
         md.Append(string.Create(s_invariant, $"Generated {report.GeneratedAt:yyyy-MM-dd HH:mm} UTC with `{report.Settings.Provider}` / `{report.Settings.Model}`"))
             .Append(report.Settings.Effort is { } effort ? $" (effort {effort})" : string.Empty)
-            .Append(", target framework `").Append(report.TargetFramework).Append("`.\n\n");
+            .Append(", target framework `").Append(report.TargetFramework).Append("`, ").Append(report.Language).Append(" code under test.\n\n");
 
         if (report.OutputFile is { } output)
         {
@@ -58,22 +58,37 @@ public static class MarkdownReportWriter
         return md.ToString();
     }
 
+    /// <summary>The methods' classification; a Warnings column only when some method has warnings (late binding).</summary>
     private static void WriteMethods(StringBuilder md, IReadOnlyList<MethodAnalysis> methods)
     {
-        md.Append("## Methods\n\n| Method | Testable | Why not |\n|---|---|---|\n");
+        var warnings = methods.Any(m => m.Warnings.Count > 0);
+        md.Append(warnings
+            ? "## Methods\n\n| Method | Testable | Why not | Warnings |\n|---|---|---|---|\n"
+            : "## Methods\n\n| Method | Testable | Why not |\n|---|---|---|\n");
         foreach (var method in methods)
         {
             var why = method.Findings.Count == 0
                 ? string.Empty
                 : string.Join("<br>", method.Findings.Select(f =>
-                    $"{f.RuleId}: `{f.Symbol}`" + (f.Location is { } l ? $" at `{l}`" : string.Empty) + (f.Via.Count > 0 ? $" (via {string.Join(" → ", f.Via)})" : string.Empty)));
+                    $"{f.RuleId}: `{f.Symbol}`" + (f.Location is { } l ? $" at `{l}`" : string.Empty) + Via(f.Via)));
             md.Append("| `").Append(Escape(method.Signature)).Append("` | ")
                 .Append(method.Category == MethodCategory.Testable ? "yes" : "**no**").Append(" | ")
-                .Append(Escape(why)).Append(" |\n");
+                .Append(Escape(why)).Append(" |");
+            if (warnings)
+            {
+                var seen = string.Join("<br>", method.Warnings.Select(w =>
+                    $"{w.Kind}: `{w.Code}`" + (w.Location is { } l ? $" at `{l}`" : string.Empty) + Via(w.Via)));
+                md.Append(' ').Append(Escape(seen)).Append(" |");
+            }
+
+            md.Append('\n');
         }
 
         md.Append('\n');
     }
+
+    private static string Via(IReadOnlyList<string> via) =>
+        via.Count > 0 ? $" (via {string.Join(" → ", via)})" : string.Empty;
 
     private static void WriteBatches(StringBuilder md, IReadOnlyList<BatchOutcome> batches)
     {

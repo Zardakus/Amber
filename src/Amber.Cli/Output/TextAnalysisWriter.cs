@@ -57,6 +57,13 @@ internal static class TextAnalysisWriter
                 text.AppendLine();
                 text.AppendLine("--- class (bodies only for testable methods) ---");
                 text.Append(context.ClassSource);
+                if (context.CSharpView is { } view)
+                {
+                    text.AppendLine();
+                    text.AppendLine("--- the class as C# sees it (what the tests call) ---");
+                    text.Append(view);
+                }
+
                 foreach (var type in context.ReferencedTypes)
                 {
                     text.AppendLine();
