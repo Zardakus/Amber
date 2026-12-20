@@ -6,12 +6,15 @@ namespace Amber.Reporting;
 
 /// <summary>
 /// Everything a run produced, in the shape of the JSON report. The Markdown report is rendered from the same model,
-/// so the two never disagree. <see cref="SchemaVersion"/> changes when a field is renamed or removed.
+/// so the two never disagree. <see cref="SchemaVersion"/> changes with the shape: 2 added <see cref="Language"/> and
+/// each method's <c>warnings</c>.
 /// </summary>
+/// <param name="Language">The language of the class under test, as Roslyn names it: <c>C#</c> or <c>Visual Basic</c>.</param>
 public sealed record RunReport(
     int SchemaVersion,
     DateTimeOffset GeneratedAt,
     string ClassName,
+    string Language,
     string ProjectPath,
     string TargetFramework,
     RunSettings Settings,
@@ -25,7 +28,7 @@ public sealed record RunReport(
     MutationReport? Mutation,
     string? MutationProblem)
 {
-    public const int CurrentSchemaVersion = 1;
+    public const int CurrentSchemaVersion = 2;
 
     public static RunReport From(GenerateRequest request, GenerateResult result, DateTimeOffset generatedAt)
     {
@@ -76,6 +79,7 @@ public sealed record RunReport(
             CurrentSchemaVersion,
             generatedAt,
             result.Analysis.ClassName,
+            result.Analysis.Language,
             result.Analysis.ProjectPath,
             result.Analysis.TargetFramework,
             settings,

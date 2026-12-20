@@ -24,6 +24,11 @@ Namespace Folha
             Return (diasCorridos \ 7) * 5 + Math.Min(diasCorridos Mod 7, 5)
         End Function
 
+        ' Soma so os valores acima do minimo. A Function(v) usa o minimo, entao vira uma classe _Closure$__.
+        Public Function SomarAcimaDe(valores As Decimal(), minimo As Decimal) As Decimal
+            Return valores.Where(Function(v) v > minimo).Sum()
+        End Function
+
     End Module
 
 End Namespace

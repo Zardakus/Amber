@@ -85,7 +85,9 @@
       "id": "configuration",
       "description": "Reads the application's configuration file",
       "patterns": [
-        { "member": "System.Configuration.ConfigurationManager.*" }
+        { "member": "System.Configuration.ConfigurationManager.*" },
+        { "member": "System.Configuration.ApplicationSettingsBase.*" },
+        { "member": "System.Configuration.SettingsBase.*" }
       ]
     },
     {

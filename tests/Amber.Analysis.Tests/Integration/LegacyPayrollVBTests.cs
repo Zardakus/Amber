@@ -36,6 +36,7 @@ public class LegacyPayrollVBTests(LegacyPayrollVBFixture fixture) : IClassFixtur
     [InlineData("LegacyPayrollVB.Folha.FuncoesFolha", "AcumularDesconto", MethodCategory.Testable)]
     [InlineData("LegacyPayrollVB.Folha.FuncoesFolha", "MinutosParaHoras", MethodCategory.Testable)]
     [InlineData("LegacyPayrollVB.Folha.FuncoesFolha", "ContarDiasUteis", MethodCategory.Testable)]
+    [InlineData("LegacyPayrollVB.Folha.FuncoesFolha", "SomarAcimaDe", MethodCategory.Testable)]
     [InlineData("LegacyPayrollVB.Cadastro.CadastroDependentes", "Adicionar", MethodCategory.Testable)]
     [InlineData("LegacyPayrollVB.Cadastro.CadastroDependentes", "Quantidade", MethodCategory.Testable)]
     [InlineData("LegacyPayrollVB.Cadastro.CadastroDependentes", "ContarMenoresDe", MethodCategory.Testable)]
@@ -55,7 +56,7 @@ public class LegacyPayrollVBTests(LegacyPayrollVBFixture fixture) : IClassFixtur
     [InlineData("LegacyPayrollVB.Exportacao.ExportadorFolha", 3)]
     [InlineData("LegacyPayrollVB.Validacao.ValidadorCpf", 3)]
     [InlineData("LegacyPayrollVB.Cadastro.GeradorMatricula", 3)]
-    [InlineData("LegacyPayrollVB.Folha.FuncoesFolha", 4)]
+    [InlineData("LegacyPayrollVB.Folha.FuncoesFolha", 5)]
     [InlineData("LegacyPayrollVB.Cadastro.CadastroDependentes", 4)]
     public void EveryClass_IsAnalyzedWithAllItsPublicMethods(string className, int methods)
     {

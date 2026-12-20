@@ -81,9 +81,11 @@ public sealed class GenerationPipeline(IChatClient chat, IProgress<string>? prog
         }
         else if (request.Mutation)
         {
-            Report("Running mutation testing on the delivered tests (Stryker.NET)...");
+            Report(MutationRunner.Supports(target.Result.Language)
+                ? "Running mutation testing on the delivered tests (Stryker.NET)..."
+                : "Skipping mutation testing: Stryker.NET does not mutate Visual Basic.");
             mutation = await MutationRunner.RunAsync(
-                sandbox, project.ProjectPath, project.TargetFramework, target.Declarations, cancellationToken).ConfigureAwait(false);
+                sandbox, project.ProjectPath, project.TargetFramework, target.Result.Language, target.Declarations, cancellationToken).ConfigureAwait(false);
         }
 
         return new GenerateResult(

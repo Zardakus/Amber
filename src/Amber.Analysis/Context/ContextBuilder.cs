@@ -5,9 +5,13 @@ namespace Amber.Analysis.Context;
 /// <summary>Builds the prompt context for a batch of methods of the target class.</summary>
 internal static class ContextBuilder
 {
-    public static GenerationContext Build(INamedTypeSymbol target, IReadOnlyList<IMethodSymbol> batch)
+    /// <param name="options">The options of the target's compilation; a Visual Basic skeleton shows its <c>Option</c> settings.</param>
+    public static GenerationContext Build(INamedTypeSymbol target, IReadOnlyList<IMethodSymbol> batch, CompilationOptions? options = null)
     {
-        var classSource = ClassSkeletonRenderer.Render(target, batch);
+        var visualBasic = target.Language == LanguageNames.VisualBasic;
+        var classSource = visualBasic
+            ? VisualBasicSkeletonRenderer.Render(target, batch, options)
+            : ClassSkeletonRenderer.Render(target, batch);
 
         var referenced = new Dictionary<string, INamedTypeSymbol>(StringComparer.Ordinal);
         var roots = batch
@@ -54,7 +58,11 @@ internal static class ContextBuilder
             .Select(pair => TypeSurfaceRenderer.Render(pair.Value))
             .ToList();
 
-        return new GenerationContext(batch.Select(m => m.Name).Distinct().ToList(), classSource, surfaces);
+        return new GenerationContext(batch.Select(m => m.Name).Distinct().ToList(), classSource, surfaces)
+        {
+            Language = target.Language,
+            CSharpView = visualBasic ? CSharpApiRenderer.RenderClass(target) : null,
+        };
     }
 
     /// <summary><c>IList&lt;Funcionario[]&gt;?</c> yields <c>IList&lt;T&gt;</c> and <c>Funcionario</c>.</summary>
